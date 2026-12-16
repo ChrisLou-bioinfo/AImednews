@@ -49,8 +49,8 @@ PALETTE = [C_GREEN, C_BLUE, C_AMBER, RGBColor(0x9B, 0x8C, 0xE8),
            RGBColor(0xE5, 0x6A, 0x5E), RGBColor(0x4F, 0xC3, 0xD6)]
 
 ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
-TOPIC_FIG = {"egfr_l1_later": "FigureTopic1.jpg", "egfr_tp53": "FigureTopic2.jpg",
-             "egfr_resistance": "FigureTopic3.jpg", "met_primary": "FigureTopic4.jpg"}
+TOPIC_FIG = {"myopia_atropine": "FigureTopic1.jpg", "dry_eye_drop": "FigureTopic2.jpg",
+             "glaucoma_drop": "FigureTopic3.jpg", "presbyopia_drop": "FigureTopic4.jpg"}
 
 FONT_CN = "Arial Unicode MS"   # 实测：中英混排在 LibreOffice/PowerPoint 下不丢字
 FONT_EN = "Arial Unicode MS"
@@ -340,15 +340,15 @@ def _slide_cover(prs, payload, agg, flt_desc: str = ""):
     _rect(s, 0, 0, Inches(0.16), SLIDE_H, C_GREEN)
     _rect(s, Inches(0.9), Inches(5.35), Inches(1.4), Inches(0.05), C_GREEN)
     _text(s, Inches(0.9), Inches(1.55), Inches(11.2), Inches(0.4),
-          _clean(payload.get("brand_en") or "NSCLC · MOLECULAR INTELLIGENCE BRIEFING", 60),
+          _clean(payload.get("brand_en") or "OPHTHALMIC DRUG DEVELOPMENT · EVIDENCE BRIEFING", 60),
           13, True, C_GREEN)
-    _title_cn = _clean(payload.get("brand_cn") or "肺癌 EGFR/MET 靶向治疗", 22)
+    _title_cn = _clean(payload.get("brand_cn") or "眼药水药物研发", 22)
     _text(s, Inches(0.9), Inches(2.02), Inches(11.5), Inches(0.85),
           _title_cn, 40, True, C_WHITE)
     _text(s, Inches(0.9), Inches(2.92), Inches(11.5), Inches(0.85),
-          _clean(payload.get("brand_sub") or "科研情报与会议速递", 24), 40, True, C_WHITE)
+          _clean(payload.get("brand_sub") or "在研管线与临床证据", 24), 40, True, C_WHITE)
     _text(s, Inches(0.9), Inches(4.12), Inches(11.2), Inches(0.6),
-          "证据体系：PubTator 3 · ClinicalTrials.gov · Open Targets　|　新闻补充：Tavily",
+          "证据体系：PubTator 3 · ClinicalTrials.gov · Open Targets　|　新闻补充：Tavily / Google News",
           14, False, C_MUTED)
     if flt_desc:
         _text(s, Inches(0.9), Inches(4.78), Inches(11.2), Inches(0.4),
@@ -373,7 +373,7 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
         (f"{agg['n_recruiting']}/{agg['n_trials']}", "试验（招募中/合计）", C_BLUE),
         (str(agg["n_papers"]), "文献（PMID）", C_AMBER),
         (str(agg["n_refs"]), "来源索引", RGBColor(0x9B, 0x8C, 0xE8)),
-        (str(agg["n_news"]), "会议/新闻补充", RGBColor(0x4F, 0xC3, 0xD6)),
+        (str(agg["n_news"]), "新闻补充", RGBColor(0x4F, 0xC3, 0xD6)),
     ]
     cw, gap = Inches(2.28), Inches(0.14)
     for i, (v, lab, col) in enumerate(cards):
@@ -396,7 +396,7 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
             if not (nt or np_ or nn or nk):
                 continue
             lines.append(_clean(f'{t.get("title")}：试验 {nt} 条 · 文献 {np_} 篇 · '
-                                f'新闻 {nn} 条 · 会议关键试验 {nk} 行', 120))
+                                f'新闻 {nn} 条 · 关键试验 {nk} 行', 120))
             for tr in (t.get("trials") or [])[:2]:
                 lines.append(_clean(f'　· {tr.get("nct") or ""} {tr.get("title")}', 104))
             for pp in (t.get("papers") or [])[:2]:
@@ -420,7 +420,7 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
         else:
             _text(s, MARGIN, Inches(3.7), CONTENT_W, Inches(1.0),
                   "（本次未生成跨主题总结，可用 --synth 构建）", 13, False, C_MUTED)
-    _footer(s, "来源：PubTator 3 / ClinicalTrials.gov / Open Targets；Tavily 仅作新闻补充 · "
+    _footer(s, "来源：PubTator 3 / ClinicalTrials.gov / Open Targets；新闻仅作补充 · "
                "编号 [n] 对应各主题来源索引。")
 
 
@@ -432,17 +432,17 @@ def _slide_method(prs, payload, agg, page):
     items = [
         "证据层：PubTator 3（文献+实体标注）、ClinicalTrials.gov（注册试验）、"
         "Open Targets（靶点-疾病-药物，含临床阶段）；",
-        "补充层：Tavily 会议/新闻检索，仅作背景，不计入证据强度；",
+        "补充层：Tavily / Google News 新闻检索，仅作背景，不计入证据强度；",
         "溯源规则：每条证据分配 [n] 编号并可点击跳转原文；AI 结论强制内联引用，"
         "越界编号自动剔除；",
-        "会议数据：从公开会议报道逐篇抽取 HR/95%CI/样本量，缺失写「—」，不推断；",
+        "关键试验表（如有）：从公开报道逐篇抽取 HR/95%CI/样本量，缺失写「—」，不推断；",
         "自动化：每日 08:00 重建归档；看板实时层另行拉取 ClinicalTrials.gov。",
     ]
     _bullets(s, MARGIN, Inches(1.66), Inches(6.7), Inches(4.9), items, 13)
     _picture_fit(s, "FigureHero.jpg", Inches(7.5), Inches(1.72),
                  Inches(5.25), Inches(3.0), crop_bottom=0.17)
     _text(s, Inches(7.5), Inches(4.92), Inches(5.25), Inches(1.5),
-          "分子诊断 → 靶向治疗 → 临床证据：看板按此链条组织四类主题，"
+          "分子靶点 → 药物机制 → 临床证据：看板按此链条组织四类眼药水主题，"
           "并提供可回溯的来源索引。", 11, False, C_MUTED)
     _footer(s, "数据来源与许可：PubTator 3 / ClinicalTrials.gov（公共数据）；"
                "Open Targets（CC BY 4.0）；Tavily（商业检索服务）。")
@@ -547,7 +547,7 @@ def _slide_topic(prs, topic, page, filtered: bool = False):
         for pp in (topic.get("papers") or [])[:2]:
             fb.append(_clean(f'PMID {pp.get("pmid")} · {pp.get("title")}', 100))
         for nn in (topic.get("news") or [])[:1]:
-            fb.append(_clean(f'会议/新闻 · {nn.get("title")}', 100))
+            fb.append(_clean(f'新闻 · {nn.get("title")}', 100))
         bullets = fb or ["（该主题在当前筛选下无命中条目）"]
     else:
         _text(s, MARGIN, Inches(1.60), L_W, Inches(0.28),
@@ -630,13 +630,13 @@ def _slide_closing(prs, agg):
         f"本轮共汇集 {agg['n_topics']} 个主题、{agg['n_trials']} 项试验、"
         f"{agg['n_papers']} 篇文献与 {agg['n_refs']} 条来源索引；",
         "全部结论附编号引用，可逐条回溯到 PMID / NCT / 靶点页面；",
-        "会议数据由 AI 从公开报道抽取，正式引用前请核对原始摘要；",
+        "关键试验数据由 AI 从公开报道抽取，正式引用前请核对原始摘要；",
         "数据每日 08:00 自动更新，互动看板支持筛选与检索。",
     ]
     _bullets(s, Inches(0.9), Inches(3.4), Inches(11.2), Inches(2.6), pts, 15)
     _text(s, Inches(0.9), Inches(6.2), Inches(11.2), Inches(0.4),
           f"AImednews · 生成于 {TODAY} · 来源：PubTator 3 / ClinicalTrials.gov / "
-          "Open Targets / Tavily", 11, False, C_MUTED)
+          "Open Targets / Tavily / Google News", 11, False, C_MUTED)
     _text(s, Inches(0.9), Inches(6.62), Inches(11.4), Inches(0.3),
           ATTRIBUTION + " · 非商业用途，引用请注明出处", 10, False, C_MUTED)
 

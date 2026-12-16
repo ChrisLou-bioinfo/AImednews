@@ -1,5 +1,5 @@
 #!/bin/bash
-# 每日构建：重建肺癌情报看板（可手动执行，也可由 cron / launchd 调度）。
+# 每日构建：重建眼药水药物研发情报看板（可手动执行，也可由 cron / launchd 调度）。
 #
 # 环境变量（均可选）：
 #   PYTHON      指定解释器（默认 python3；需已安装 requirements.txt 依赖）

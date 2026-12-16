@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-肺癌 EGFR/MET NSCLC 情报看板 v2 —— 主题配置。
+眼药水药物研发情报看板 v2 —— 主题配置。
 
 数据源分层（v2）：
   主证据（MedEvidence 体系，全部带编号来源索引）：
@@ -15,60 +15,64 @@
 
 TOPICS = [
     {
-        "id": "egfr_l1_later",
-        "title": "EGFR 突变晚期 NSCLC 一线及后线治疗新进展",
-        "subtitle": "First-line & later-line treatment advances in EGFR-mutant NSCLC",
-        "genes": ["EGFR"],
-        "pt_query": "EGFR mutant non-small cell lung cancer first-line osimertinib",
+        "id": "myopia_atropine",
+        "title": "儿童青少年近视防控：低浓度阿托品滴眼液",
+        "subtitle": "Low-dose atropine eye drops for myopia control in children",
+        "genes": ["CHRM3"],
+        "pt_query": "atropine eye drops myopia control children randomized trial",
         "news_queries": [
-            "EGFR 突变 晚期 非小细胞肺癌 一线治疗 新进展",
-            "EGFR mutant NSCLC first-line treatment 2026",
-            "EGFR mutated lung cancer latest clinical trial results",
+            "atropine eye drops myopia",
+            "low-dose atropine myopia children trial",
+            "低浓度阿托品 滴眼液 近视",
         ],
-        "ct_cond": "Non-Small Cell Lung Cancer",
-        "ct_term": "EGFR first-line OR EGFR TKI",
+        "news_days": 120,
+        "ct_cond": "Myopia",
+        "ct_term": "atropine eye drops",
     },
     {
-        "id": "egfr_tp53",
-        "title": "EGFR 合并 TP53 晚期 NSCLC 一线治疗进展",
-        "subtitle": "First-line therapy for EGFR plus TP53 co-mutated NSCLC",
-        "genes": ["EGFR", "TP53"],
-        "pt_query": "EGFR TP53 co-mutation non-small cell lung cancer",
+        "id": "dry_eye_drop",
+        "title": "干眼症眼药水：抗炎与促分泌新药",
+        "subtitle": "Dry eye disease eye drops: anti-inflammatory and secretagogue agents",
+        "genes": ["TNF", "IL6"],
+        "pt_query": "dry eye disease eye drops anti-inflammatory secretagogue clinical trial",
         "news_queries": [
-            "EGFR TP53 共突变 非小细胞肺癌 一线治疗",
-            "EGFR TP53 co-mutation NSCLC first-line",
-            "TP53 comutation EGFR lung cancer prognosis treatment",
+            "dry eye disease eye drops clinical trial",
+            "dry eye treatment cyclosporine lifitegrast perfluorohexyloctane",
+            "干眼症 眼药水 新药",
         ],
-        "ct_cond": "Non-Small Cell Lung Cancer",
-        "ct_term": "EGFR TP53",
+        "news_days": 120,
+        "ct_cond": "Dry Eye Syndromes",
+        "ct_term": "cyclosporine OR lifitegrast OR perfluorohexyloctane OR diquafosol OR rebamipide",
     },
     {
-        "id": "egfr_resistance",
-        "title": "EGFR 突变 NSCLC 耐药后治疗策略",
-        "subtitle": "Treatment strategies after acquired resistance to EGFR TKIs",
-        "genes": ["EGFR"],
-        "pt_query": "EGFR TKI acquired resistance non-small cell lung cancer osimertinib",
+        "id": "glaucoma_drop",
+        "title": "青光眼降眼压滴眼液：前列腺素与 ROCK 抑制剂",
+        "subtitle": "Glaucoma IOP-lowering eye drops: prostaglandin analogues and ROCK inhibitors",
+        "genes": ["ROCK1", "PTGFR"],
+        "pt_query": "glaucoma latanoprost netarsudil ROCK inhibitor intraocular pressure trial",
         "news_queries": [
-            "EGFR 突变 非小细胞肺癌 耐药 治疗策略 后线",
-            "EGFR TKI acquired resistance treatment strategy NSCLC",
-            "osimertinib resistance mechanisms treatment 2026",
+            "glaucoma eye drops ROCK inhibitor latanoprost",
+            "glaucoma topical therapy new drug trial",
+            "青光眼 滴眼液 新药 降眼压",
         ],
-        "ct_cond": "Non-Small Cell Lung Cancer",
-        "ct_term": "EGFR resistance OR osimertinib resistance",
+        "news_days": 120,
+        "ct_cond": "Glaucoma",
+        "ct_term": "latanoprost OR netarsudil OR prostaglandin OR ROCK inhibitor",
     },
     {
-        "id": "met_primary",
-        "title": "原发 MET 异常肺癌靶向治疗进展解读",
-        "subtitle": "Targeted therapy for primary MET-altered lung cancer",
-        "genes": ["MET"],
-        "pt_query": "MET exon 14 skipping NSCLC MET amplification targeted therapy",
+        "id": "presbyopia_drop",
+        "title": "老视（老花眼）滴眼液：缩瞳剂与调节恢复",
+        "subtitle": "Presbyopia eye drops: miotics and accommodation restoration",
+        "genes": ["CHRM2"],
+        "pt_query": "presbyopia pilocarpine aceclidine eye drops clinical trial",
         "news_queries": [
-            "原发 MET 异常 肺癌 靶向治疗 进展",
-            "MET exon 14 skipping lung cancer targeted therapy 2026",
-            "MET amplification lung cancer crizotinib capmatinib latest",
+            "presbyopia eye drops pilocarpine",
+            "presbyopia eye drop FDA approval",
+            "老视 老花眼 滴眼液 新药",
         ],
-        "ct_cond": "Non-Small Cell Lung Cancer",
-        "ct_term": "MET exon 14 OR MET amplification",
+        "news_days": 120,
+        "ct_cond": "Presbyopia",
+        "ct_term": "pilocarpine OR aceclidine",
     },
 ]
 
@@ -78,126 +82,12 @@ TOPICS = [
 #   - anchor_ym 是会议内容所属年月：时间筛选按它整卡纳入/排除，避免 9 月筛选带出 10 月会议内容。
 #   - 历史会议（距今超过 refresh_after_days）会直接复用最近归档里的结果，不再重复抓取，节省额度。
 #   - 新增会议只需照格式追加一条；expected_trials 可选（用于缺口补搜，成本较高，建议只给当期大会）。
-CONFERENCES = [
-{
-        # 会议速递：ESMO 内容以 PubMed(ESMO/ESMO Open 期刊) + 长窗口新闻为主，
-        # 不重复抓试验（试验已在上面四个主题覆盖）。
-        "id": "esmo_congress",
-        "title": "ESMO 2026 会议速递（EGFR/MET NSCLC）",
-        "subtitle": "Latest ESMO congress evidence in EGFR/MET-altered NSCLC",
-        "genes": ["EGFR", "MET"],
-        "paper_source": "pubmed",
-        "pubmed_query": ('(ESMO[Title] OR "ESMO Open"[Journal]) AND '
-                         '(NSCLC[Title/Abstract] OR '
-                         '"non-small cell lung"[Title/Abstract])'),
-        "skip_trials": True,
-        "news_days": 120,
-        # 日期锚点：ESMO 2026 年会内容整体属于 2026 年 10 月。
-        # 时间筛选（年/月）不匹配时，整张会议卡（含无日期的关键试验表）应被排除。
-        "anchor_ym": "2026-10",
-        "news_cap": 14,
-        "papers_display": 12,
-        "papers_search": 24,
-        "extract_key_trials": True,
-        # ESMO 2026 关键注册试验清单：用于检测抽取缺口并定向补齐
-        "expected_trials": [
-            "RASolute 302", "DeLLphi-305", "CLARITY-Gastric 01", "KEYNOTE-905",
-            "ARTEMIS-011", "KRAScendo 1", "G-HOPE-001", "VOLGA", "SAFFRON",
-            "TroFuse-005", "OptiTROP-Lung04", "HARMONi-GI1", "KEYNOTE-C93",
-            "ASTRIDE", "ENERGIZE", "KEYNOTE-866", "SANOVO", "INTerpath-001",
-            "lidERA", "DOVACC", "DASL-HiCaP", "OptiTROP-Lung06",
-        ],
-        "news_queries": [
-            "ESMO 2026 关键试验 结果 汇总 阳性",
-            "ESMO 2026 presidential symposium results",
-            "ESMO 2026 late-breaking abstracts results",
-            "ESMO 2026 NSCLC EGFR 最新结果 公布",
-            "ESMO 2026 MET exon 14 lung cancer results",
-            "ESMO congress 2026 non-small cell lung cancer highlights",
-            "ESMO 2026 全部 研究 数据 一览",
-            "ESMO 2026 ADCs new combinations lung cancer",
-            "ESMO 2026 practice-changing trials summary hazard ratio",
-            "ESMO 2026 late-breaking phase 3 results table all tumour types",
-            "ESMO 2026 congress highlights all tumour types",
-        ],
-    },
-    {
-        "id": "conf_wclc_2026",
-        "title": "WCLC 2026 会议速递（世界肺癌大会）",
-        "subtitle": "WCLC 2026 new drug efficacy trial reports",
-        "anchor_ym": "2026-09",
-        "news_queries": [
-            "WCLC 2026 关键试验 结果 公布",
-            "WCLC 2026 lung cancer trial results",
-            "WCLC 2026 late-breaking abstracts efficacy",
-            "WCLC 2026 新药 疗效 数据",
-        ],
-        "news_cap": 12,
-        "news_days": 150,
-        "extract_key_trials": True,
-        "skip_trials": True,
-        "no_papers": True,
-        "refresh_after_days": 200,
-    },
-    {
-        "id": "conf_asco_2026",
-        "title": "ASCO 2026 会议速递（美国临床肿瘤学会）",
-        "subtitle": "ASCO 2026 new drug efficacy trial reports",
-        "anchor_ym": "2026-06",
-        "news_queries": [
-            "ASCO 2026 关键试验 结果 汇总",
-            "ASCO 2026 annual meeting practice-changing trials",
-            "ASCO 2026 late-breaking abstract results",
-            "ASCO 2026 新药 疗效 临床 数据",
-        ],
-        "news_cap": 12,
-        "news_days": 210,
-        "extract_key_trials": True,
-        "skip_trials": True,
-        "no_papers": True,
-        "refresh_after_days": 200,
-    },
-    {
-        "id": "conf_aacr_2026",
-        "title": "AACR 2026 会议速递（美国癌症研究协会）",
-        "subtitle": "AACR 2026 new drug efficacy trial reports",
-        "anchor_ym": "2026-04",
-        "news_queries": [
-            "AACR 2026 关键试验 结果",
-            "AACR 2026 annual meeting clinical trial results",
-            "AACR 2026 new drug efficacy data",
-            "AACR 2026 新药 临床 数据 公布",
-        ],
-        "news_cap": 12,
-        "news_days": 240,
-        "extract_key_trials": True,
-        "skip_trials": True,
-        "no_papers": True,
-        "refresh_after_days": 200,
-    },
-    {
-        "id": "conf_esmo_asia_2026",
-        "title": "ESMO Asia 2026 会议速递",
-        "subtitle": "ESMO Asia 2026 new drug efficacy trial reports",
-        "anchor_ym": "2026-12",
-        "news_queries": [
-            "ESMO Asia 2026 关键试验 结果",
-            "ESMO Asia 2026 abstract results",
-            "ESMO Asia 2026 new drug efficacy data",
-        ],
-        "news_cap": 10,
-        "news_days": 120,
-        "extract_key_trials": True,
-        "skip_trials": True,
-        "no_papers": True,
-        "refresh_after_days": 200,
-    },
-]
+CONFERENCES = []
 
 
 DASHBOARD = {
-    "title": "肺癌 EGFR/MET NSCLC 科研情报看板",
-    "subtitle": "MedEvidence 证据体系为主 · 全文来源索引 · Tavily 新闻补充",
+    "title": "眼药水药物研发情报看板",
+    "subtitle": "滴眼液在研管线 · 试验/文献/靶点 · 来源可追溯",
     "author": "AImednews",
     # 署名与许可（CC BY-NC 4.0 要求随生成物传播，勿删）
     "attribution": "© 2026 Chris Lou · CC BY-NC 4.0 非商业许可 · "

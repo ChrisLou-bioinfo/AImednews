@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-肺癌 EGFR/MET NSCLC 科研情报看板 v2 —— 每日构建器。
+眼药水药物研发情报看板 v2 —— 每日构建器。
 
 数据分层：
   主证据（MedEvidence 体系，直接复用 medevidence 项目工具层采集，全部带编号来源索引）：
@@ -452,19 +452,93 @@ def collect_papers(pt_query, book, cfg):
     return out
 
 
-def collect_news(tclient, queries, days, cap, depth, book, raw=False):
-    """Tavily 新闻（补充来源）。raw=True 时抓正文，供会议关键试验抽取。"""
+_TAVILY_DEAD = False   # 一次失败后本次构建不再尝试 Tavily（额度用尽时避免反复重试）
+
+
+def _parse_rfc822(d):
+    """'Tue, 15 Dec 2026 12:53:00 GMT' → datetime（失败返回 None）。"""
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(d)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def collect_news_rss(queries, days, cap, book, raw=False):
+    """Google News RSS 回退：Tavily 不可用（额度用尽/网络问题）时仍能拿到新闻层。"""
+    import urllib.parse
+    from xml.etree import ElementTree as ET
     items = []
     for q in queries:
         try:
-            r = _with_retry(lambda: tclient.search(
-                query=q, search_depth=depth, max_results=cap,
-                include_answer=False, include_raw_content=raw, days=days))
-        except Exception as e:
-            _log(f"    news warn({q[:24]}): {e}")
+            r = HTTP.get("https://news.google.com/rss/search",
+                         params={"q": q, "hl": "zh-CN", "gl": "CN", "ceid": "CN:zh-Hans"},
+                         headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            r.raise_for_status()
+            root = ET.fromstring(r.content)
+        except Exception as e:  # noqa: BLE001
+            _log(f"    rss warn({q[:24]}): {e}")
             continue
-        for it in r.get("results", []):
-            items.append(it)
+        for it in root.findall(".//item"):
+            title = (it.findtext("title") or "").strip()
+            link = (it.findtext("link") or "").strip()
+            pub = (it.findtext("pubDate") or "").strip()
+            if not title or not link:
+                continue
+            items.append({"title": title, "url": link, "pub": pub,
+                          "snippet": (it.findtext("description") or "").strip()[:300]})
+    # 按发布时间过滤 + 倒序
+    import datetime as _dt
+    cutoff = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=max(int(days or 0), 1))
+    kept, seen = [], set()
+    for it in items:
+        d = _parse_rfc822(it["pub"])
+        if d is not None and d < cutoff:
+            continue
+        u = it["url"].lower()
+        if u in seen:
+            continue
+        seen.add(u)
+        iso = d.strftime("%Y-%m-%d") if d is not None else ""
+        kept.append({"title": it["title"], "url": it["url"], "score": None,
+                     "published_date": iso,
+                     "snippet": it["snippet"][:300],
+                     "raw": ""})
+    kept.sort(key=lambda x: x.get("published_date") or "", reverse=True)
+    kept = kept[:cap]
+    for it in kept:
+        it["ref"] = book.add("Google新闻RSS",
+                             f'{it["title"][:110]}（{it["published_date"]}）',
+                             it["url"],
+                             f"内容：{it['snippet']}" if it.get("snippet") else "")
+    return kept
+
+
+def collect_news(tclient, queries, days, cap, depth, book, raw=False):
+    """Tavily 新闻（补充来源）。raw=True 时抓正文，供会议关键试验抽取。
+    若 Tavily 不可用（额度用尽/连接失败），自动回退 Google News RSS。"""
+    global _TAVILY_DEAD
+    items = []
+    if not _TAVILY_DEAD:
+        for q in queries:
+            try:
+                r = _with_retry(lambda: tclient.search(
+                    query=q, search_depth=depth, max_results=cap,
+                    include_answer=False, include_raw_content=raw, days=days))
+            except Exception as e:
+                _log(f"    news warn({q[:24]}): {e}")
+                if "usage limit" in str(e).lower() or "432" in str(e):
+                    _TAVILY_DEAD = True
+                    _log("    Tavily 额度用尽 → 后续改用 Google News RSS 回退")
+                    break
+                continue
+            for it in r.get("results", []):
+                items.append(it)
+    if not items:
+        rss = collect_news_rss(queries, days, cap, book, raw=raw)
+        if rss:
+            _log(f"    RSS 回退：{len(rss)} 条新闻")
+        return rss
     seen, dedup = set(), []
     for it in sorted(items, key=lambda x: x.get("score") or 0, reverse=True):
         u = (it.get("url") or "").lower()
@@ -648,7 +722,7 @@ def _deepseek(prompt, max_tokens=900, temperature=0.3, timeout=60):
 
 def synthesize(sources_block, instruction):
     prompt = (
-        "你是肿瘤肺癌领域专家。下面给出编号证据列表，请严格基于证据输出中文要点。\n"
+        "你是眼科药物研发领域专家。下面给出编号证据列表，请严格基于证据输出中文要点。\n"
         "规则：\n"
         "1) 每条要点以\"- \"开头，单独一行，末尾用 [编号] 引用支撑它的证据；\n"
         "2) 只能使用证据列表中已有的编号，禁止编造编号、数据或结论；\n"
@@ -769,7 +843,7 @@ def render_topic(t):
         th = ('style="border:1px solid #2a3442;padding:5px 8px;font-size:11px;'
               'color:#8b98a9;text-align:left;white-space:nowrap"')
         td = 'style="border:1px solid #2a3442;padding:5px 8px;font-size:12px"'
-        parts.append('<details class="refs" open><summary>📊 ESMO 2026 关键注册试验结果（全瘤种 · '
+        parts.append('<details class="refs" open><summary>📊 关键注册试验结果（全瘤种 · '
                      + str(len(t["key_trials"])) + ' 行 · AI 从会议报道抽取，数字请以原文为准）</summary>')
         parts.append('<div style="overflow-x:auto;margin:8px 0"><table style="border-collapse:collapse;width:100%">'
                      '<thead><tr>'
@@ -1060,21 +1134,22 @@ tt.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'}
 
 
 def build_charts(topics):
-    SHORT = {"egfr_l1_later": "EGFR 一线/后线", "egfr_tp53": "EGFR+TP53",
-             "egfr_resistance": "EGFR 耐药", "met_primary": "MET 异常",
-             "esmo_congress": "ESMO 2026", "conf_wclc_2026": "WCLC 2026",
-             "conf_asco_2026": "ASCO 2026", "conf_aacr_2026": "AACR 2026",
-             "conf_esmo_asia_2026": "ESMO Asia 2026"}
+    # 短名从配置生成（主题 title 前 12 字），换主题不再需要改这里
+    SHORT = {t["id"]: t["title"][:12] for t in getattr(config, "TOPICS", [])}
+    SHORT.update({c["id"]: c["title"][:12] for c in getattr(config, "CONFERENCES", [])})
     topics_bar = [{"label": SHORT.get(t["id"], t["title"][:12]),
                    "value": len(t["trials"]) + len(t["papers"]) + len(t["targets"])}
                   for t in topics]
     st_cnt, ph_cnt, yr_cnt, drug_stage = {}, {}, {}, {}
     seen_drugs = set()
-    src_cnt = {"OpenTargets": 0, "ClinicalTrials.gov": 0, "PubTator": 0, "Tavily新闻": 0}
+    src_cnt = {"OpenTargets": 0, "ClinicalTrials.gov": 0, "PubTator": 0, "新闻补充": 0}
     for t in topics:
         for s in t["refs"]:
-            if s["kind"] in src_cnt:
-                src_cnt[s["kind"]] += 1
+            k = s["kind"]
+            if k in ("Tavily新闻", "Google新闻RSS"):
+                src_cnt["新闻补充"] += 1
+            elif k in src_cnt:
+                src_cnt[k] += 1
         for tr in t["trials"]:
             key = ST_CN.get(tr["status"], tr["status"] or "未知")
             grp = ("招募中" if tr["status"] == "RECRUITING"
@@ -1256,7 +1331,7 @@ def _process_topic(tp, args, key, cfg):
 # ═══════════════════════ 主流程 ═══════════════════════
 
 def main():
-    p = argparse.ArgumentParser(description="Build NSCLC intelligence dashboard v2")
+    p = argparse.ArgumentParser(description="Build eye-drop R&D intelligence dashboard v2")
     p.add_argument("--days", type=int, default=config.DASHBOARD.get("default_days", 21))
     p.add_argument("--synth", action="store_true", help="生成 DeepSeek 关键解读（强制引用）")
     p.add_argument("--no-news", action="store_true")

@@ -1,16 +1,16 @@
-# 肺癌分子诊疗情报看板 · NSCLC Intelligence Dashboard
+# 眼药水药物研发情报看板 · Ophthalmic Drug Development Intelligence Dashboard
 
 ![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)
 ![Non-commercial](https://img.shields.io/badge/use-non--commercial-orange.svg)
 ![Attribution required](https://img.shields.io/badge/attribution-required-blue.svg)
 
-> 每日自动构建的肺癌（EGFR/MET 异常 NSCLC）科研情报看板：把**注册试验、文献、靶点药物、会议数据**汇成一份可溯源、可筛选、可导出 PPT 的中文情报端。
+> 每日自动构建的眼药水药物研发情报看板：把**注册试验、文献、靶点药物、新闻**汇成一份可溯源、可筛选、可导出 PPT 的中文情报端。覆盖近视防控（低浓度阿托品）、干眼症、青光眼与老视（老花眼）滴眼液。
 
-**English**: A self-hosted, daily-rebuilt intelligence dashboard for EGFR/MET-altered NSCLC. It aggregates ClinicalTrials.gov, PubTator 3, Open Targets and conference coverage into one evidence-traced dataset — every claim carries a numbered citation — and ships with an interactive web UI plus one-click export to an editable PowerPoint deck.
+**English**: A self-hosted, daily-rebuilt intelligence dashboard for ophthalmic drug development — eye drops for myopia control, dry eye disease, glaucoma and presbyopia. It aggregates ClinicalTrials.gov, PubTator 3, Open Targets and news into one evidence-traced dataset — every claim carries a numbered citation — and ships with an interactive web UI plus one-click export to an editable PowerPoint deck.
 
 > **许可**：本项目采用 [CC BY-NC 4.0](LICENSE) —— **仅限非商业用途**；任何使用、改编、演示或论文引用**必须署名并标注出处**，且须保留作者邮箱 `loujiacheng1986@foxmail.com`（详见 [NOTICE.md](NOTICE.md)）。商业使用请另行联系作者授权。
 
-> **当前演示配置**：血液肿瘤（含儿童 ALL/AML、淋巴瘤、CAR-T 与移植），会议库为 ASH / EHA / SIOP / ASPHO。
+> **当前演示配置**：眼药水药物研发（低浓度阿托品近视防控、干眼症、青光眼、老视滴眼液）；无年度会议卡。
 > 主题与会议全部在 `news/config.py` 中配置，换病种只需改这一个文件（本仓库早前以 EGFR/MET NSCLC 为演示）。
 
 **核心原则：所有结论必须可溯源。** AI 生成的每一句话都强制内联编号引用 `[n]`，编号指向页面内的来源索引（PMID / NCT / 靶点页面 / 新闻原文）；越界编号在构建时自动剔除。
@@ -135,13 +135,13 @@ python3 webapp/server.py --port 8899
 
 ```python
 {
-    "id": "egfr_l1_later",                    # 主题 ID（同时是归档键）
-    "title": "EGFR 突变晚期 NSCLC 一线及后线治疗新进展",
-    "genes": ["EGFR"],                        # 靶点（Open Targets 采集）
-    "ct_cond": "Non-Small Cell Lung Cancer",  # ClinicalTrials.gov query.cond
-    "ct_term": "EGFR",                        # ClinicalTrials.gov query.term
+    "id": "myopia_atropine",                  # 主题 ID（同时是归档键）
+    "title": "儿童青少年近视防控：低浓度阿托品滴眼液",
+    "genes": ["CHRM3"],                       # 靶点（Open Targets 采集）
+    "ct_cond": "Myopia",                      # ClinicalTrials.gov query.cond
+    "ct_term": "atropine eye drops",          # ClinicalTrials.gov query.term
     "pt_query": "...",                        # PubTator 文献检索式
-    "news_queries": ["..."],                  # Tavily 检索式（补充层）
+    "news_queries": ["..."],                  # Tavily / Google News RSS 检索式（补充层）
 }
 ```
 
@@ -261,7 +261,7 @@ output/                     构建产物（不入库）
 ### 引用方式（必填署名信息）
 
 ```
-项目名称：肺癌分子诊疗情报看板 (AImednews)
+项目名称：眼药水药物研发情报看板 (AImednews)
 作者：Chris Lou (GitHub: ChrisLou-bioinfo)
 邮箱：loujiacheng1986@foxmail.com
 项目地址：https://github.com/ChrisLou-bioinfo/AImednews
@@ -273,7 +273,7 @@ output/                     构建产物（不入库）
 ```bibtex
 @software{lou2026aimednews,
   author       = {Lou, Chris},
-  title        = {AImednews: NSCLC Molecular Intelligence Dashboard},
+  title        = {AImednews: Ophthalmic Drug Development Intelligence Dashboard},
   year         = {2026},
   howpublished = {\url{https://github.com/ChrisLou-bioinfo/AImednews}},
   note         = {CC BY-NC 4.0. Contact: loujiacheng1986@foxmail.com}

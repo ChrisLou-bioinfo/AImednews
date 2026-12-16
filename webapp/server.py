@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-肺癌诊疗情报 Dashboard — 本地 Web 服务器（纯 Python 标准库，无第三方依赖）。
+眼药水药物研发情报 Dashboard — 本地 Web 服务器（纯 Python 标准库，无第三方依赖）。
 
 功能：
   - GET /            → 前端页面 webapp/index.html
@@ -338,7 +338,7 @@ def _extract_terms(question):
     """DeepSeek 抽取检索意图：CT.gov 检索词 + 相关主题 id 列表。"""
     topics_desc = "\n".join(f'- id={t["id"]}  {t["title"]}' for t in _all_topic_cfgs())
     prompt = (
-        "你是肺癌临床研究专家。根据用户的医疗问题，产出检索意图，只输出严格 JSON（无其他文字）：\n"
+        "你是眼科药物研发领域专家。根据用户的医疗问题，产出检索意图，只输出严格 JSON（无其他文字）：\n"
         '{"ct_term": "给 ClinicalTrials.gov query.term 用的英文检索词（3-8 个词，含药物/机制/线数等）",\n'
         ' "topic_ids": ["从下列 id 中选出 0-4 个最相关的主题 id"]}\n\n'
         f"可用主题：\n{topics_desc}\n\n"
@@ -357,13 +357,29 @@ def _extract_terms(question):
         return "", [t["id"] for t in _all_topic_cfgs()]
 
 
-def _fetch_extra_trials(term, n=8):
-    """按问题抽取的检索词补拉 CT.gov 试验。"""
+def _default_ct_cond():
+    """默认病种条件：取配置里第一个带 ct_cond 的主题，避免硬编码。"""
+    for t in _all_topic_cfgs():
+        if t.get("ct_cond"):
+            return t["ct_cond"]
+    return ""
+
+
+def _fetch_extra_trials(term, tids=None, n=8):
+    """按问题抽取的检索词补拉 CT.gov 试验（病种条件随主题走，不硬编码）。"""
     if not term:
+        return []
+    cond = ""
+    for t in _all_topic_cfgs():
+        if tids and t.get("id") in tids and t.get("ct_cond"):
+            cond = t["ct_cond"]
+            break
+    cond = cond or _default_ct_cond()
+    if not cond:
         return []
     from urllib.parse import urlencode
     qs = urlencode({
-        "query.cond": "Non-Small Cell Lung Cancer",
+        "query.cond": cond,
         "query.term": term,
         "pageSize": n, "format": "json", "countTotal": "false",
         "sort": "StudyFirstSubmitDate:desc", "fields": CT_FIELDS,
@@ -373,7 +389,7 @@ def _fetch_extra_trials(term, n=8):
     except Exception as e:  # noqa: BLE001
         print(f"[ask] extra trials warn: {e}", flush=True)
         return []
-    tp = {"ct_cond": "Non-Small Cell Lung Cancer", "ct_term": term}
+    tp = {"ct_cond": cond, "ct_term": term}
     try:
         trials, _total = fetch_topic_trials(tp)
         return trials
@@ -385,7 +401,7 @@ def _fetch_extra_trials(term, n=8):
 def build_section(question):
     """按医疗问题构建专题：抽取意图 → 补拉试验 → 汇编证据 → DeepSeek 带引用解读。"""
     ct_term, tids = _extract_terms(question)
-    trials = _fetch_extra_trials(ct_term)
+    trials = _fetch_extra_trials(ct_term, tids)
 
     payload = HUB.get()  # 复用缓存的全量数据
     papers, news = [], []
@@ -424,7 +440,7 @@ def build_section(question):
     evidence = "\n".join(lines)
 
     prompt = (
-        "你是肺癌领域资深临床专家。请严格基于下方编号证据，回答用户的医疗问题。\n"
+        "你是眼科药物研发领域专家。请严格基于下方编号证据，回答用户的医疗问题。\n"
         "规则：\n"
         "1) 输出 4-8 条要点，每条以\"- \"开头、单独一行；\n"
         "2) 每条要点末尾用 [编号] 引用支撑它的证据，只能使用证据列表中已有的编号；\n"
@@ -509,7 +525,7 @@ def build_report(payload):
         lines.append(seg)
 
     prompt = (
-        "你是肺癌领域资深临床专家。用户在情报看板上按条件筛选出一批证据，"
+        "你是眼科药物研发领域专家。用户在情报看板上按条件筛选出一批证据，"
         "请严格基于下方编号证据，对筛选结果生成总结报告。\n规则：\n"
         "1) 输出 5-8 条要点，每条以\"- \"开头、单独一行；\n"
         "2) 每条要点末尾用 [编号] 引用支撑证据，只能使用证据列表中已有的编号；\n"
@@ -957,7 +973,7 @@ class Handler(BaseHTTPRequestHandler):
                 from ppt_deck import build_pptx
                 blob = build_pptx(data)
                 stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
-                name = f"AImednews-NSCLC-{stamp}.pptx"
+                name = f"AImednews-EyeDrop-{stamp}.pptx"
                 self.send_response(200)
                 self.send_header(
                     "Content-Type",
@@ -1006,7 +1022,7 @@ class Handler(BaseHTTPRequestHandler):
                                   flt_desc=describe_filter(body, filtered),
                                   exclude_conf=not include_conf)
                 stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
-                name = f"AImednews-NSCLC-{stamp}.pptx"
+                name = f"AImednews-EyeDrop-{stamp}.pptx"
                 self.send_response(200)
                 self.send_header(
                     "Content-Type",
@@ -1174,7 +1190,7 @@ def _ifconfig_ips():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="肺癌诊疗情报 Dashboard Web 服务器")
+    ap = argparse.ArgumentParser(description="眼药水药物研发情报 Dashboard Web 服务器")
     ap.add_argument("--port", type=int, default=8899)
     ap.add_argument("--host", default="127.0.0.1",
                     help="绑定地址；127.0.0.1=仅本机，0.0.0.0=允许局域网访问（讲课用 iPad/手机看）")

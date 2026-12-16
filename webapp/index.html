@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>肺癌（NSCLC）诊疗情报</title>
+<title>眼药水药物研发情报</title>
 <link rel="icon" type="image/png" href="/assets/FigureLogo.png">
 <style>
 :root{
@@ -349,10 +349,10 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 20px 40p
 <body>
 
 <header class="app">
-  <img class="logo" src="/assets/FigureLogo.png" alt="肺癌（NSCLC）诊疗情报 logo">
+  <img class="logo" src="/assets/FigureLogo.png" alt="眼药水药物研发情报 logo">
   <div class="title-wrap">
-    <h1 class="app-title">肺癌（NSCLC）<span class="hl">诊疗情报</span></h1>
-    <div class="app-sub">EGFR / MET · NSCLC ｜ ClinicalTrials.gov 实时 · PubTator 3 文献 · OpenTargets 靶点 · Tavily 新闻</div>
+    <h1 class="app-title">眼药水<span class="hl">药物研发情报</span></h1>
+    <div class="app-sub">近视防控 / 干眼 / 青光眼 / 老视 ｜ ClinicalTrials.gov 实时 · PubTator 3 文献 · OpenTargets 靶点 · 新闻补充</div>
   </div>
   <div class="head-right">
     <span id="updated"><span class="live-dot"></span>加载中…</span>
@@ -403,17 +403,17 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 20px 40p
     <div class="warnbar" id="warnbar"></div>
 
     <div class="hero">
-      <img src="/assets/FigureHero.jpg" alt="肺癌（NSCLC）诊疗情报">
+      <img src="/assets/FigureHero.jpg" alt="眼药水药物研发情报">
       <div class="hero-ol">
-        <div class="hero-t">肺癌（NSCLC）诊疗情报</div>
-        <div class="hero-s">Lung Cancer (NSCLC) · 分子诊断 → 靶向治疗 → 临床证据 ｜ 实时数据驱动</div>
+        <div class="hero-t">眼药水药物研发情报</div>
+        <div class="hero-s">Ophthalmic Drug Development · 分子 → 剂型 → 临床试验 ｜ 实时数据驱动</div>
       </div>
     </div>
 
     <div class="kpis" id="kpis"></div>
     <div class="chart-bar"><b>📈 情报图表</b>
       <span class="chint">悬停看信息 · 点击筛选（再点取消）</span>
-      <label class="mini-btn" title="勾选后 PPT 会包含 ESMO/WCLC/ASCO 等会议的关键试验表" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="exportConf" style="margin:0"> 含会议内容</label>
+      <label class="mini-btn" title="勾选后 PPT 会包含会议报道的关键试验表（当前主题无会议卡时为空）" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="exportConf" style="margin:0"> 含会议内容</label>
       <button class="mini-btn" id="exportPPTXBtn" style="background:#2FBF8F;color:#04231a;font-weight:700">📊 导出 PPTX（可编辑）</button>
       <button class="mini-btn" id="exportPPTBtn">📤 导出网页版</button>
       <button class="mini-btn" id="chartReset">↺ 重置图表</button>
@@ -427,7 +427,7 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 20px 40p
       <div class="ad">输入或选择医疗问题，AI 将检索临床试验与文献证据，生成带编号引用的专题板块（可重新生成/删除）</div>
       <div class="qchips" id="qchips"></div>
       <div class="qrow">
-        <input id="qInput" placeholder="输入医疗问题，如：奥希替尼耐药后四代 TKI 有哪些在研试验？">
+        <input id="qInput" placeholder="输入医疗问题，如：低浓度阿托品滴眼液控制儿童近视有哪些最新试验？">
         <button class="btn primary" id="askBtn">生成专题</button>
       </div>
       <div class="ask-note">依据：实时 ClinicalTrials.gov 检索 + 已有文献/新闻证据 · AI 生成内容仅供参考，事实以编号来源为准</div>
@@ -462,7 +462,7 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 20px 40p
   </div>
 </div>
 
-<script src="/assets/glossary-lung.js"></script>
+<script src="/assets/glossary-eye.js"></script>
 <script>
 "use strict";
 /* ═══════════ 全局状态 ═══════════ */
@@ -483,40 +483,21 @@ var PALETTE=['#2f86e0','#5c7fa3','#7cc0f5','#3a6ea5','#a9c4e0','#2464b8','#8d9db
 /* 治疗模式归类：[药物名正则, 模式, 靶点, 展示名] —— 顺序即优先级 */
 var TX_SKIP=/placebo|standard of care|supportive care|best supportive|background|^study (drug|treatment|therapy)|any approved/i;
 var TX_RULES=[
-  [/amivantamab|rybrevant/i,'双抗','EGFR×c-MET','Amivantamab'],
-  [/ivonescimab|ak112/i,'双抗','PD-1×VEGF','Ivonescimab'],
-  [/zenocutuzumab/i,'双抗','HER2×HER3','Zenocutuzumab'],
-  [/volrustomig|cadonilimab|kn046|pm8002|mds1109|sh2046/i,'双抗','双靶点','其他双抗'],
-  [/patritumab|datopotamab|deruxtecan|enhertu|rezetecan/i,'ADC','HER2/HER3','DXd 类 ADC'],
-  [/telisotuzumab|vedotin/i,'ADC','MET','Vedotin 类 ADC'],
-  [/sacituzumab|govitecan|trodelvy/i,'ADC','TROP2','Sacituzumab'],
-  [/sunvozertinib|dzd9008/i,'四代TKI','EGFR C797S','Sunvozertinib'],
-  [/blu-?\s*(945|701)|bbt-?\s*176/i,'四代TKI','EGFR C797S','BLU/BBT 四代'],
-  [/osimertinib|tagrisso/i,'EGFR TKI','EGFR','Osimertinib'],
-  [/aumolertinib|almonertinib/i,'EGFR TKI','EGFR','Aumolertinib'],
-  [/lazertinib/i,'EGFR TKI','EGFR','Lazertinib'],
-  [/fulmonertinib|firmonertinib/i,'EGFR TKI','EGFR','Fulmonertinib'],
-  [/gefitinib/i,'EGFR TKI','EGFR','Gefitinib'],
-  [/erlotinib/i,'EGFR TKI','EGFR','Erlotinib'],
-  [/afatinib/i,'EGFR TKI','EGFR','Afatinib'],
-  [/dacomitinib/i,'EGFR TKI','EGFR','Dacomitinib'],
-  [/zipalertinib|cln-?\s*081|andamertinib|abivertinib/i,'EGFR TKI','EGFR ex20','Zipalertinib 等'],
-  [/capmatinib/i,'MET TKI','MET','Capmatinib'],
-  [/tepotinib/i,'MET TKI','MET','Tepotinib'],
-  [/savolitinib/i,'MET TKI','MET','Savolitinib'],
-  [/gumarontinib|glumatinib/i,'MET TKI','MET','Gumarontinib'],
-  [/cabozantinib/i,'MET TKI','MET','Cabozantinib'],
-  [/crizotinib/i,'多靶点TKI','MET/ALK','Crizotinib'],
-  [/alectinib|lorlatinib|brigatinib|ensartinib|ceritinib/i,'ALK TKI','ALK','ALK 抑制剂类'],
-  [/selpercatinib|pralsetinib/i,'TKI','RET','RET 抑制剂类'],
-  [/pembrolizumab|keytruda|nivolumab|opdivo|atezolizumab|tecentriq|durvalumab|imfinzi|sintilimab|camrelizumab|toripalimab|tislelizumab|serplulimab|cemiplimab|penpulimab|retifanlimab|budigalimab/i,'免疫检查点','PD-1/PD-L1','PD-1/PD-L1 类'],
-  [/ipilimumab|tremelimumab/i,'免疫检查点','CTLA-4','CTLA-4 类'],
-  [/carboplatin|cisplatin|pemetrexed|paclitaxel|docetaxel|gemcitabine|nedaplatin|lobaplatin|thiotepa|chemotherapy/i,'化疗','细胞毒','含铂/化疗类'],
-  [/radiotherapy|irradiation|radiation|sabr\b/i,'放疗','局部治疗','放疗/照射'],
-  [/bevacizumab|avastin|ramucirumab|anlotinib/i,'抗血管','VEGF','抗血管生成类'],
-  [/necitumumab|cetuximab|panitumumab/i,'单抗','EGFR','EGFR 单抗类']
+  [/atropine|阿托品/i,'抗胆碱能','M 受体拮抗','Atropine 阿托品'],
+  [/pilocarpine|aceclidine|毛果芸香碱|aceclidine/i,'缩瞳剂','M 受体激动','Pilocarpine 等缩瞳剂'],
+  [/latanoprost|travoprost|bimatoprost|tafluprost|prostaglandin|前列腺素/i,'前列腺素类','FP 受体','Latanoprost 等前列腺素'],
+  [/netarsudil|ripasudil|rock inhibitor|rock-i|rho kinase/i,'ROCK 抑制剂','ROCK','Netarsudil 等 ROCK 抑制剂'],
+  [/timolol|betaxolol|dorzolamide|brinzolamide|beta.?blocker|碳酸酐酶/i,'β/CA 抑制剂','β 受体 / 碳酸酐酶','Timolol/Dorzolamide 类'],
+  [/cyclosporine|cyclosporin|lifitegrast|voclosporin/i,'抗炎免疫','钙调神经磷酸酶/LFA-1','Cyclosporine/Lifitegrast 类'],
+  [/perfluorohexyloctane|mievebo|diquafosol|rebamipide|trehalose|sodium hyaluronate|hyaluronic|povidone|carboxymethylcellulose|tear substitute|artificial tear|ocular lubricant/i,'泪液替代/促分泌','泪膜','Perfluorohexyloctane 等'],
+  [/tacrolimus|loteprednol|fluorometholone|dexamethasone|prednisolone|steroid|皮质类固醇/i,'糖皮质激素','糖皮质激素受体','皮质类固醇类'],
+  [/antibiotic|moxifloxacin|azithromycin|tobramycin|antibacterial|抗菌/i,'抗感染','细菌','抗生素类'],
+  [/brimonidine|apraclonidine|α2|alpha.?2/i,'α2 激动剂','α2 受体','α2 激动剂'],
+  [/ketorolac|diclofenac|nepafenac|bromfenac|NSAID|nonsteroidal|非甾体/i,'非甾体抗炎','COX','NSAID 类'],
+  [/nerve growth factor|cenegermin|NGF|oxervate/i,'生物制剂','NGF','NGF 类生物制剂'],
+  [/botulinum|肉毒/i,'其他机制','神经肌肉','肉毒毒素类']
 ];
-var TX_ORDER=['EGFR TKI','四代TKI','MET TKI','ALK TKI','多靶点TKI','TKI','双抗','ADC','免疫检查点','抗血管','单抗','化疗','放疗','未分类'];
+var TX_ORDER=['前列腺素类','ROCK 抑制剂','β/CA 抑制剂','α2 激动剂','缩瞳剂','抗胆碱能','抗炎免疫','糖皮质激素','非甾体抗炎','泪液替代/促分泌','生物制剂','抗感染','其他机制','未分类'];
 function txClass(name){
   var s=String(name||'');
   if(!s||TX_SKIP.test(s))return null;
@@ -534,17 +515,16 @@ function txModes(t){
   return ms;
 }
 var MN={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-var TOPIC_IMG={'egfr_l1_later':'/assets/FigureTopic1.jpg','egfr_tp53':'/assets/FigureTopic2.jpg',
-  'egfr_resistance':'/assets/FigureTopic3.jpg','met_primary':'/assets/FigureTopic4.jpg'};
+var TOPIC_IMG={'myopia_atropine':'/assets/FigureEye1.jpg','dry_eye_drop':'/assets/FigureEye2.jpg',
+  'glaucoma_drop':'/assets/FigureEye3.jpg','presbyopia_drop':'/assets/FigureEye4.jpg'};
 var PRESET_Q=[
-  'EGFR 突变晚期 NSCLC 目前一线标准治疗是什么？有哪些新试验？',
-  '奥希替尼耐药后有哪些在研新药和治疗策略？',
-  '四代 EGFR TKI 最新研发进展如何？',
-  'EGFR 合并 TP53 共突变对预后和治疗选择有何影响？',
-  'MET 外显子 14 跳跃突变有哪些已获批靶向药和关键试验？',
-  'MET 扩增（非 14 跳突）NSCLC 如何治疗？',
-  'ADC / 双特异性抗体在 EGFR 突变 NSCLC 中有哪些进展？',
-  'EGFR 突变 NSCLC 的辅助/新辅助靶向治疗证据如何？'];
+  '低浓度阿托品滴眼液控制儿童近视有哪些最新临床试验？',
+  '干眼症眼药水目前有哪些已获批和在研的抗炎药物？',
+  '青光眼 ROCK 抑制剂和前列腺素滴眼液的最新进展如何？',
+  '老视（老花眼）滴眼液有哪些在研药物和临床结果？',
+  '近视防控滴眼液的安全性（畏光、调节）证据如何？',
+  '干眼症眼药水与泪液替代产品的疗效对比有哪些证据？',
+  '青光眼复方滴眼液（固定复方）有哪些新试验？'];
 
 function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);
   return d.innerHTML.replace(/"/g,'&quot;');}
@@ -593,7 +573,7 @@ document.addEventListener('click',function(e){
     msg='已按 '+ym[0]+' 年 '+ym[1]+' 月筛选，下方为匹配详情';}
   else if(k==='src'){
     var nm={trial:'ClinicalTrials 试验',paper:'PubTator 文献',
-      target:'OpenTargets 靶点',news:'Tavily 新闻'}[v]||v;
+      target:'OpenTargets 靶点',news:'新闻补充'}[v]||v;
     if(F.srcs.has(v)){F.srcs.delete(v);msg='已隐藏 '+nm+'（再点一次恢复）';}
     else{F.srcs.add(v);msg='已显示 '+nm;}}
   else if(k==='goto'){
@@ -889,7 +869,7 @@ function renderKpis(){
     ['🧪','临床试验（展示）',nT+'<small> / 匹配 '+(nMatch||'—')+'</small>','var(--grad)','当前筛选下实际展示的试验条数；「匹配」为 ClinicalTrials.gov 检索命中总数（每主题取最新 50 条展示）'],
     ['✅','招募中',nR+'<small> / 展示 '+nT+'</small>','#2f86e0','状态为 RECRUITING（招募中）的试验数量'],
     ['📄','文献',nP+'<small> 篇</small>','#5c7fa3','PubTator 3 检索、跨归档去重后的文献数（随筛选变化）'],
-    ['📰','新闻补充',nN+'<small> 条</small>','#8d9db5','Tavily 新闻补充条数（非证据源）'],
+    ['📰','新闻补充',nN+'<small> 条</small>','#8d9db5','新闻补充条数（Tavily / Google News RSS，非证据源）'],
     ['📚','来源索引',nSrc+'<small> 条</small>','#3b8ae8','各主题底部「来源索引」可溯源引用的条数'],
     ['🗂','主题',v.length+'<small> / '+PREP.topics.length+'</small>','#2464b8','左侧面板勾选启用的主题数'],
   ];
@@ -963,7 +943,7 @@ function renderCharts(){
   srcCnt['news']=news.length;
   v.forEach(function(x){if(x.showTargets)srcCnt['target']=(srcCnt['target']||0)+x.P.targets.length;});
   var SRC_NAME={trial:'ClinicalTrials 试验',paper:'PubTator 文献',
-    target:'OpenTargets 靶点',news:'Tavily 新闻'};
+    target:'OpenTargets 靶点',news:'新闻补充'};
 
   var stOrder=['招募中','进行中','尚未开始','已完成','终止/暂停'];
   var stKey={};Object.keys(ST_NAME).forEach(function(k){stKey[ST_NAME[k]]=k;});
@@ -1045,7 +1025,7 @@ function renderCharts(){
 
   $('charts').innerHTML=
     chartCard('试验状态分布',donutSVG(stData,stMeta),'悬停看占比 · 点击筛选')+
-    chartCard('治疗模式分布',donutSVG(txData,txMeta),'悬停看分类 · 点击筛选','按干预措施自动归类：TKI / 四代 / 双抗 / ADC / IO / 化疗')+
+    chartCard('治疗模式分布',donutSVG(txData,txMeta),'悬停看分类 · 点击筛选','按干预措施自动归类：前列腺素 / ROCK / 缩瞳剂 / 抗炎 / 泪液替代')+
     chartCard('高频在研药物 · 靶点',barsHTML(drugData,drugMeta),'悬停看靶点 · 点击筛选该药','含该药物干预的试验数 · 分组行代表一类药物')+
     chartCard('试验分期分布',barsHTML(phData,phMeta),'点击筛选','一项试验可属多期')+
     chartCard(trendTitle,barsHTML(trendData,trendMeta),'点击按时间筛选',ynote)+
@@ -1124,9 +1104,9 @@ function renderTopic(x){
   if(P.key_trials&&P.key_trials.length){
     var th='style="border:1px solid var(--line);padding:5px 8px;font-size:11px;color:var(--sub);text-align:left;white-space:nowrap"';
     var tdc='style="border:1px solid var(--line);padding:5px 8px;font-size:12px"';
-    h+='<div class="sec" style="margin-bottom:10px"><b class="sTitle">📊 ESMO 2026 关键注册试验（全瘤种）'+
+    h+='<div class="sec" style="margin-bottom:10px"><b class="sTitle">📊 关键注册试验结果（全瘤种）'+
       '<span class="n">'+P.key_trials.length+'</span>'+
-      '<span class="more">AI 从会议报道抽取 · 数字请以原文为准 · 每行附来源编号</span></b>'+
+      '<span class="more">AI 从来源报道抽取 · 数字请以原文为准 · 每行附来源编号</span></b>'+
       '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%">'+
       '<thead><tr>'+['终点','方案','试验','瘤种/场景','HR','95%CI','N','判定','来源'].map(function(x){
         return'<th '+th+'>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+
@@ -1179,11 +1159,11 @@ function renderTopic(x){
         '<div class="s">疾病：'+(dc||'—')+'</div><div class="s">候选药物：'+(uc||'—')+'</div></div>';}).join('')+'</div>';
   }
   h+='<div class="sec"><b class="sTitle">📰 新闻补充<span class="n">'+x.news.length+'</span>'+
-    '<span class="more">Tavily · 非证据源</span></b>'+
+    '<span class="more">新闻检索 · 非证据源</span></b>'+
     (x.news.length?x.news.map(function(n){
       var sc=n.score!=null&&isFinite(n.score)?' · 相关度 '+(Math.round(n.score*100)/100):'';
       return'<div class="item"><div class="t"><a href="'+esc(n.url)+'" target="_blank">'+esc(n.title)+'</a>'+
-        '<span class="src tv">Tavily·补充</span>'+
+        '<span class="src tv">新闻·补充</span>'+
         (n.ref?'<a class="cref" href="#r-'+pid+'-'+n.ref+'">['+n.ref+']</a>':'')+'</div>'+
         '<div class="s">'+esc(n.published_date||'日期不详')+sc+'</div>'+
         (n.snippet?'<div class="s">'+esc(n.snippet.slice(0,180))+'</div>':'')+'</div>';}).join('')
@@ -1208,7 +1188,7 @@ function renderTopics(){
 }
 function renderFoot(){
   var d=DATA||{};
-  $('foot').innerHTML='数据来源：ClinicalTrials.gov v2 实时 · PubTator 3 · OpenTargets · Tavily（新闻补充）'+
+  $('foot').innerHTML='数据来源：ClinicalTrials.gov v2 实时 · PubTator 3 · OpenTargets · 新闻补充（Tavily / Google News RSS）'+
     ' ｜ 归档 '+(d.archive_days||[]).length+' 天 · 最近归档构建 '+esc(d.latest_generated_at||'—')+
     ' ｜ AI 解读由 DeepSeek 生成 · 仅供参考 · 事实以编号来源为准'+
     '<br><span style="opacity:.75">© 2026 Chris Lou · CC BY-NC 4.0 非商业许可 · '+
@@ -1298,9 +1278,8 @@ function buildStaticFilters(){
   $('monthChips').innerHTML=mh;
   $('timeHint').textContent='可按年份/月份筛选（月份可跨年）；时间基于试验提交日期、文献出版日期或新闻发表日期';
   $('topicCks').innerHTML=PREP.topics.map(function(P){
-    var short={'egfr_l1_later':'EGFR 一线/后线','egfr_tp53':'EGFR+TP53',
-      'egfr_resistance':'EGFR 耐药','met_primary':'MET 异常',
-      'esmo_congress':'ESMO 会议'}[P.id]||P.title.slice(0,10);
+    var short={'myopia_atropine':'近视·阿托品','dry_eye_drop':'干眼症',
+      'glaucoma_drop':'青光眼','presbyopia_drop':'老视'}[P.id]||P.title.slice(0,10);
     return'<label class="ck"><input type="checkbox" data-tp="'+P.id+'"'+
       (F.topics.has(P.id)?' checked':'')+'>'+esc(short)+'</label>';}).join('');
   $('stChips').innerHTML=stChipsHTML();
@@ -1308,7 +1287,7 @@ function buildStaticFilters(){
   var phs=['I期','II期','III期','IV期','不适用'];
   $('phChips').innerHTML='<span class="chip'+(F.ph==='all'?' on':'')+'" data-ph="all">全部</span>'+
     phs.map(function(p){return'<span class="chip'+(F.ph===p?' on':'')+'" data-ph="'+p+'">'+p+'</span>';}).join('');
-  var srcs=[['trial','ClinicalTrials 试验'],['paper','PubTator 文献'],['target','OpenTargets 靶点'],['news','Tavily 新闻']];
+  var srcs=[['trial','ClinicalTrials 试验'],['paper','PubTator 文献'],['target','OpenTargets 靶点'],['news','新闻补充']];
   $('srcCks').innerHTML=srcs.map(function(s){
     return'<label class="ck"><input type="checkbox" data-src="'+s[0]+'"'+
       (F.srcs.has(s[0])?' checked':'')+'>'+esc(s[1])+'</label>';}).join('');
@@ -1412,8 +1391,8 @@ function toDataURL(u){
 
 /* ═══ Gemini 留白配图（figure-gen 同款 cometapi 通道，服务端磁盘缓存）═══ */
 var FILL_PROMPTS=[
- 'IMPORTANT: Create a wide cinematic landscape banner illustration. The canvas MUST be 16:9 widescreen aspect ratio, MUCH WIDER THAN TALL (at least 1.7 times wider than its height). Do NOT produce portrait or square. Style: minimal medical illustration for a professional clinical report, deep navy blue gradient background, steel blue and ice blue accents, soft white glowing highlights, clean geometric shapes. CONTENT: a stylized human lung silhouette on the right side formed by fine luminous particle dots, the particles gradually flow leftward and transform into small hexagonal molecular icons, thin line-chart curves and a subtle grid of tiny data dots, gentle glow, generous empty space in the middle, calm and professional. Absolutely NO text, NO words, NO letters, NO numbers, NO logos, NO watermarks. REMINDER: The final canvas MUST be 16:9 widescreen horizontal panoramic, width at least 1.7 times height.',
- 'IMPORTANT: Create a wide cinematic landscape banner illustration. The canvas MUST be 16:9 widescreen aspect ratio, MUCH WIDER THAN TALL (at least 1.7 times wider than its height). Do NOT produce portrait or square. Style: minimal medical illustration for a professional clinical report, deep navy blue gradient background, steel blue and ice blue palette with soft white highlights, clean geometric shapes. CONTENT: a subtle glowing double helix made of small particles sweeping horizontally across the lower third, scattered hexagonal molecule icons connected by thin lines, small dot clusters suggesting a clinical data network, large clean negative space above, calm and professional. Absolutely NO text, NO words, NO letters, NO numbers, NO logos, NO watermarks. REMINDER: The final canvas MUST be 16:9 widescreen horizontal panoramic, width at least 1.7 times height.'
+ 'IMPORTANT: Create a wide cinematic landscape banner illustration. The canvas MUST be 16:9 widescreen aspect ratio, MUCH WIDER THAN TALL. Style: minimal medical illustration for a professional clinical report, deep navy blue gradient background, steel blue and ice blue accents, clean geometric shapes. CONTENT: a stylized human eye in profile on the right, a luminous eye-drop falling into the eye, subtle molecule icons and a thin line-chart curve, generous empty space in the middle. Absolutely NO text, NO words, NO letters, NO numbers, NO logos. REMINDER: final canvas MUST be 16:9 widescreen horizontal panoramic.',
+ 'IMPORTANT: Create a wide cinematic landscape banner illustration. The canvas MUST be 16:9 widescreen aspect ratio, MUCH WIDER THAN TALL. Style: minimal medical illustration, deep navy blue gradient background, steel blue and ice blue accents. CONTENT: a stylized eye with the anterior chamber and a tear film, small glowing drug molecules binding to receptors, a subtle grid of data dots, calm professional. Absolutely NO text, NO words, NO letters, NO numbers, NO logos. REMINDER: final canvas MUST be 16:9 widescreen horizontal panoramic.'
 ];
 var FILLERS=[],FILL_FI=0;
 function fetchFillers(){
@@ -1564,11 +1543,11 @@ function buildDeck(v,IMG,css){
     '<div style="position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;padding:72px 96px 88px">'+
     (logo?'<img src="'+logo+'" style="width:72px;height:72px;border-radius:16px;margin-bottom:20px">':'')+
     '<p class="kicker" style="color:#9fc3eb">AImednews · Clinical Intelligence</p>'+
-    '<h1 class="h1 anim-fade-up" data-anim="fade-up" style="color:#fff">肺癌（NSCLC）<br>'+
+    '<h1 class="h1 anim-fade-up" data-anim="fade-up" style="color:#fff">眼药水药物研发<br>'+
     '<span style="color:#7cc0f5">诊疗情报数据报告</span></h1>'+
     '<p class="lede" style="color:#c6d4e4">生成于 '+stamp+' ｜ 试验 '+nT+'（招募中 '+nR+'）· 文献 '+nP+' · 新闻 '+nN+'</p>'+
     '<p style="color:#93a5bb;font-size:17px">'+(filters.length?'当前筛选：'+esc(filters.join(' · ')):'全量视图（未筛选）')+'</p>'+
-    '<div class="notes">数据来源：ClinicalTrials.gov v2 实时 + PubTator 3 + OpenTargets + Tavily。AI 内容由 DeepSeek 生成，仅供参考。</div>'+
+    '<div class="notes">数据来源：ClinicalTrials.gov v2 实时 + PubTator 3 + OpenTargets + 新闻补充（Tavily / Google News RSS）。AI 内容由 DeepSeek 生成，仅供参考。</div>'+
     foot+'</section>');
   /* 2 KPI */
   var kpis=[['临床试验',nT,'项'],['招募中',nR,'项'],['文献',nP,'篇'],['新闻补充',nN,'条'],
@@ -1679,7 +1658,7 @@ function buildDeck(v,IMG,css){
 function assembleDeck(S,css,runtimeJs,stamp){
   return'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">'+
-    '<title>肺癌（NSCLC）诊疗情报数据报告 · '+stamp+'</title>'+
+    '<title>眼药水药物研发情报数据报告 · '+stamp+'</title>'+
     '<style>'+css+'\n'+STAGE_CSS+'</style></head>'+
     '<body data-theme="corporate-clean"><div class="deck">'+
     S.join('\n')+'</div><scr'+'ipt>'+FIT_JS+'</scr'+'ipt>'+
@@ -1724,7 +1703,7 @@ function exportPPTX(){
   if(F.sp)desc.push('申办方');
   if(body.q)desc.push('关键词「'+body.q.slice(0,12)+'」');
   var d=new Date(),p2=function(x){return(x<10?'0':'')+x;};
-  var name='AImednews-NSCLC-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+
+  var name='AImednews-EyeDrop-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+
            '-'+p2(d.getHours())+p2(d.getMinutes())+'.pptx';
   toast('正在生成 PPTX：命中 试验 '+nT+' 条 / 文献 '+nP+' 篇 / 新闻 '+nN+' 条'+
         (desc.length?'（'+desc.join('·')+'）':'')+'…');
@@ -1785,7 +1764,7 @@ function exportPPT(){
       var blob=new Blob([html],{type:'text/html;charset=utf-8'});
       var link=document.createElement('a');
       link.href=URL.createObjectURL(blob);
-      link.download='AImednews-NSCLC报告-'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+'.html';
+      link.download='AImednews-眼药水报告-'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+'.html';
       document.body.appendChild(link);link.click();
       setTimeout(function(){URL.revokeObjectURL(link.href);link.remove();},4000);
       toast('已导出 '+S.length+' 页幻灯片（1920×1080 自适应缩放 · 实测分页防溢出）');
