@@ -44,11 +44,13 @@
 | 证据层 | ClinicalTrials.gov API v2 | 注册试验（状态、分期、入组、申办方、地点） |
 | 证据层 | PubTator 3 | 文献与实体标注（基因/疾病/药物/突变/PMID） |
 | 证据层 | Open Targets | 靶点–疾病关联、获批与在研药物、最高临床阶段 |
+| 补充层 | 离线专利数据库（`adc.chrisapp.xyz:50004/patent`） | 已抓取的专利语料，按主题词检索后做标题/摘要相关度过滤（**仅作补充，非穷尽，不计入证据强度**） |
 | 补充层 | Tavily | 会议报道与行业新闻（**仅作背景，不计入证据强度**） |
 
 **看板（交互）**
 
 - 时间（年/月）、主题、试验状态、分期、治疗模式、来源类型、关键词多维筛选，图表与列表联动
+- **专利补充层**：每个主题下新增「📜 专利」区（公开号 / 申请人 / 优先权日 / 法律状态 / 权利要求数 / 摘要 / `[n]` 引用，链到 Google Patents），可单独开关、可关键词检索、随 PPTX 导出；未检索到直接相关专利的主题显示空状态
 - 试验状态/分期/年度/来源构成/高频药物–靶点/药厂申办方 Top10 等图表
 - 情报问答：按问题生成带编号引用的专题卡（可存可删）
 - 会议库：按会议月份锚定的时间筛选，历史会议自动沉淀、不重复抓取
@@ -58,6 +60,8 @@
 - 一键生成**真正可编辑**的 PowerPoint：原生图表（可右键改数据）、原生表格、16:9 统一版式
 - 导出内容与看板当前筛选**所见即所得**（命中哪些试验/文献/新闻就导出哪些）
 - 会议内容默认不导出，可勾选"含会议内容"开启
+
+![专利补充层](docs/screenshots/patent-layer.png)
 
 <table>
 <tr>
@@ -112,7 +116,7 @@ cp .env.example .env
 
 ```bash
 python3 news/build_dashboard.py --days 7
-#  可选参数：--synth 生成 AI 总结；--no-news / --no-lit 跳过采集；--jobs N 并发主题数
+#  可选参数：--synth 生成 AI 总结；--no-news / --no-lit / --no-patents 跳过采集；--jobs N 并发主题数
 #  产物：output/dashboards/<YYYYMMDD>/{index.html,data.json}
 ```
 
@@ -142,8 +146,18 @@ python3 webapp/server.py --port 8899
     "ct_term": "atropine eye drops",          # ClinicalTrials.gov query.term
     "pt_query": "...",                        # PubTator 文献检索式
     "news_queries": ["..."],                  # Tavily / Google News RSS 检索式（补充层）
+    # 离线专利数据库（补充层）：/search 是全文检索，噪声大，故用 must/boost 词打分过滤
+    "patent_queries": ["myopia", "atropine AND eye"],   # FTS 检索式（AND/OR/NOT，连字符词加引号）
+    "patent_must": ["myopia", "myopic"],                # 主题词：必须出现在标题或摘要
+    "patent_boost": ["atropine", "muscarinic"],         # 加分词（可选）
 }
 ```
+
+专利接口地址在 `config.py`：`PATENT_API_BASE`（默认 `https://adc.chrisapp.xyz:50004/patent/api`）、
+`PATENT_PORTAL`（库入口）、`PATENT_MAX_PER_TOPIC`（每主题最多 5 件）、`PATENT_SEARCH_LIMIT`（每条检索式取 60 条命中）、
+`PATENT_MIN_SCORE`（相关度门槛 3）。采集流程：`/search` 去重 → `/detail?section=ab` 取标题/摘要/申请人/优先权日/法律状态/权利要求数 →
+剔除标题属器械/诊断/手术类的条目 → 要求标题或摘要命中主题词 → 打分排序（标题命中权重高于摘要）→ 同标题家族去重 → 取前 N。
+每条专利登记进 `SourceBook`（kind=`专利数据库`），带 `[n]` 引用；未检索到的主题如实显示空状态，不补造。
 
 ### 年度会议库（`CONFERENCES`）
 
@@ -201,6 +215,7 @@ launchctl load ~/Library/LaunchAgents/com.aimednews.dashboard.plist
 | ClinicalTrials.gov | U.S. 政府公共数据 | — |
 | PubTator 3 / PubMed | NCBI 公共数据 | Wei et al., *NAR* 2024 |
 | Open Targets | CC BY 4.0 | Ochoa et al., *NAR* 2023 |
+| 离线专利数据库 | 团队自建抓取语料（`adc.chrisapp.xyz:50004/patent`），以 ADC / 双抗 / CAR-T 等肿瘤领域为主 | — |
 | Tavily | 商业检索服务（需自备 API Key） | — |
 | MedEvidence（可选） | 本项目可选依赖，用于封装上述采集 | — |
 
@@ -235,6 +250,9 @@ output/                     构建产物（不入库）
 - **AI 抽取有误差**：会议关键试验表由模型从公开报道抽取，表中已标注"数字请以原文为准"，每行可回溯来源；重要结论请核对原始摘要。
 - **会议覆盖不均**：注册试验结果密集的大会（ASCO/ESMO/WCLC）覆盖较好；以早期机制研究为主的大会（如 AACR）可抽取到的"疗效+HR"条目较少。
 - **依赖第三方配额**：Tavily 免费额度有限（advanced 检索约 2 credits/次）；无 Key 时新闻层自动跳过，其余照常。
+- **专利层覆盖稀疏且非穷尽**：离线专利库以 ADC / 双抗 / CAR-T 等肿瘤领域为主，眼科专利很少；近视/阿托品方向当前检索不到直接相关专利（看板如实显示空状态）。
+  专利按标题/摘要词过滤，可能漏掉只在权利要求里提及适应症的专利，也可能纳入多适应症专利；法律状态是库内字段（审查中 / 有效 / 终止 / 放弃…），
+  **不等同于授权结论，也不构成自由实施（FTO）判断**；专利按优先权日归档，不随看板时间筛选变化。需要正式 FTO 请用专业专利数据库并咨询专利律师。
 - **非实时**：数据按日构建；看板里的"实时试验"是服务端按需拉取的补充层。
 - **中文优先**：界面、AI 解读、PPT 均为中文；数据源本身为英文。
 

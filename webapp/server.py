@@ -404,11 +404,12 @@ def build_section(question):
     trials = _fetch_extra_trials(ct_term, tids)
 
     payload = HUB.get()  # 复用缓存的全量数据
-    papers, news = [], []
+    papers, news, patents = [], [], []
     for tp in payload.get("topics", []):
         if tp["id"] in tids:
             papers += tp.get("papers", [])[:3]
             news += tp.get("news", [])[:2]
+            patents += (tp.get("patents") or [])[:2]
 
     refs, details = [], []
     for t in trials:
@@ -426,6 +427,14 @@ def build_section(question):
                      "url": f'https://pubmed.ncbi.nlm.nih.gov/{p["pmid"]}/'})
         details.append(f'摘要：{p["abstract"][:380]}'
                        if (p.get("abstract") or "").strip() else "")
+    for pa in patents:
+        refs.append({"kind": "专利数据库",
+                     "label": f'{pa.get("pid") or ""} {pa.get("title") or ""}'
+                              f'（{pa.get("assignee") or "申请人未标注"} · '
+                              f'{pa.get("legal_status_cn") or pa.get("legal_status") or "状态未知"}）',
+                     "url": pa.get("url") or ""})
+        details.append(f'摘要：{(pa.get("abstract") or "")[:300]}'
+                       if (pa.get("abstract") or "").strip() else "")
     for n in news:
         refs.append({"kind": "Tavily新闻",
                      "label": f'{(n.get("title") or "")[:110]}（{n.get("published_date") or ""}）',
@@ -484,6 +493,7 @@ def build_report(payload):
     trials = payload.get("trials") or []
     papers = payload.get("papers") or []
     news = payload.get("news") or []
+    patents = payload.get("patents") or []
 
     refs, lines = [], []
     for t in trials:
@@ -513,6 +523,21 @@ def build_report(payload):
         if (p.get("abstract") or "").strip():
             seg += f' 摘要：{p["abstract"][:380]}'
         lines.append(seg)
+    for pa in patents:
+        refs.append({"kind": "专利数据库",
+                     "label": f'{pa.get("pid") or ""} {pa.get("title") or ""}'
+                              f'（{pa.get("assignee") or "申请人未标注"} · '
+                              f'优先权日 {pa.get("priority_date") or "未标注"} · '
+                              f'{pa.get("legal_status_cn") or pa.get("legal_status") or "状态未知"}）',
+                     "url": pa.get("url") or ""})
+        seg = (f'[{len(refs)}] 专利 {pa.get("pid") or ""}《{pa.get("title", "")}》'
+               f' 申请人:{pa.get("assignee") or "未标注"}'
+               f' 优先权日:{pa.get("priority_date") or "未标注"}'
+               f' 法律状态:{pa.get("legal_status_cn") or pa.get("legal_status") or "未知"}'
+               f' 权利要求数:{pa.get("num_claims") or "未标注"}')
+        if (pa.get("abstract") or "").strip():
+            seg += f' 摘要：{pa["abstract"].strip()[:380]}'
+        lines.append(seg)
     for n in news:
         refs.append({"kind": "Tavily新闻",
                      "label": f'{(n.get("title") or "")[:110]}'
@@ -538,7 +563,7 @@ def build_report(payload):
         "5) 禁止编造编号、数据或结论；证据不足处明确写\"证据不足\"；\n"
         "6) 不要开场白和总结语，不要 markdown 符号；表述循证、谨慎（仅供专业人员参考）。\n\n"
         f"当前筛选条件：{'、'.join(filters) if filters else '无（全部）'}\n"
-        f"证据规模：试验 {len(trials)} 项 · 文献 {len(papers)} 篇 · 新闻 {len(news)} 条\n\n"
+        f"证据规模：试验 {len(trials)} 项 · 文献 {len(papers)} 篇 · 专利 {len(patents)} 件 · 新闻 {len(news)} 条\n\n"
         "编号证据列表：\n" + "\n".join(lines)
     )
     answer, used, invalid = "", [], 0
@@ -721,6 +746,9 @@ def filter_payload(data, flt):
                             if allow(sel.get("papers") or {}, tid, pp.get("pmid"))]
             tt["news"] = [n for n in (t.get("news") or [])
                           if allow(sel.get("news") or {}, tid, n.get("url"))]
+            if "patents" in sel:
+                tt["patents"] = [pa for pa in (t.get("patents") or [])
+                                 if allow(sel.get("patents") or {}, tid, pa.get("pid"))]
             if not (sel.get("targets") or {}).get(tid):
                 tt["targets"] = []
             # 时间筛选生效时，若该主题无任何时间命中项，靶点也不再保留（避免空主题占页）
@@ -804,6 +832,10 @@ def filter_payload(data, flt):
             tt["targets"] = []
             tt["key_trials"] = []
         tt["trials"], tt["papers"], tt["news"] = trs, pps, nws
+        # 专利为离线语料补充层：不按时间筛选，只按关键词过滤
+        tt["patents"] = [pa for pa in (t.get("patents") or [])
+                         if kw_ok(pa.get("title"), pa.get("pid"), pa.get("assignee"),
+                                  pa.get("abstract"))]
         out_topics.append(tt)
     if not out_topics and not include_conf:
         return filter_payload(data, {**flt, "include_conferences": True})
@@ -832,7 +864,9 @@ def describe_filter(flt, filtered):
         return ""
     n_tr = sum(len(t.get("trials") or []) for t in (filtered.get("topics") or []))
     n_pp = sum(len(t.get("papers") or []) for t in (filtered.get("topics") or []))
-    return " · ".join(parts) + f"　（命中：试验 {n_tr} 条 / 文献 {n_pp} 篇；本 PPT 仅含命中内容）"
+    n_pa = sum(len(t.get("patents") or []) for t in (filtered.get("topics") or []))
+    return (" · ".join(parts) +
+            f"　（命中：试验 {n_tr} 条 / 文献 {n_pp} 篇 / 专利 {n_pa} 件；本 PPT 仅含命中内容）")
 
 
 # ═══════════════════════ 数据中心（缓存 + 合并） ═══════════════════════

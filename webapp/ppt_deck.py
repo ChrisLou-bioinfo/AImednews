@@ -307,7 +307,8 @@ def _agg(payload: Dict[str, Any]) -> Dict[str, Any]:
                                 if tr.get("status") == "RECRUITING"),
             "n_papers": sum(len(t.get("papers") or []) for t in topics),
             "n_refs": sum(len(t.get("refs") or []) for t in topics),
-            "n_news": sum(len(t.get("news") or []) for t in topics)}
+            "n_news": sum(len(t.get("news") or []) for t in topics),
+            "n_patents": sum(len(t.get("patents") or []) for t in topics)}
 
 
 def _picture_fit(slide, name: str, left, top, box_w, box_h,
@@ -348,7 +349,7 @@ def _slide_cover(prs, payload, agg, flt_desc: str = ""):
     _text(s, Inches(0.9), Inches(2.92), Inches(11.5), Inches(0.85),
           _clean(payload.get("brand_sub") or "在研管线与临床证据", 24), 40, True, C_WHITE)
     _text(s, Inches(0.9), Inches(4.12), Inches(11.2), Inches(0.6),
-          "证据体系：PubTator 3 · ClinicalTrials.gov · Open Targets　|　新闻补充：Tavily / Google News",
+          "证据体系：PubTator 3 · ClinicalTrials.gov · Open Targets　|　补充：离线专利数据库 · Tavily / Google News",
           14, False, C_MUTED)
     if flt_desc:
         _text(s, Inches(0.9), Inches(4.78), Inches(11.2), Inches(0.4),
@@ -372,10 +373,12 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
         (str(agg["n_topics"]), "覆盖主题", C_GREEN),
         (f"{agg['n_recruiting']}/{agg['n_trials']}", "试验（招募中/合计）", C_BLUE),
         (str(agg["n_papers"]), "文献（PMID）", C_AMBER),
+        (str(agg["n_patents"]), "专利（补充）", RGBColor(0x7A, 0x5C, 0xC4)),
         (str(agg["n_refs"]), "来源索引", RGBColor(0x9B, 0x8C, 0xE8)),
         (str(agg["n_news"]), "新闻补充", RGBColor(0x4F, 0xC3, 0xD6)),
     ]
-    cw, gap = Inches(2.28), Inches(0.14)
+    gap = Inches(0.12)
+    cw = Emu(int((CONTENT_W - gap * (len(cards) - 1)) / len(cards)))
     for i, (v, lab, col) in enumerate(cards):
         _kpi_card(s, MARGIN + i * (cw + gap), Inches(1.72), cw, Inches(1.28), v, lab, col)
 
@@ -392,11 +395,12 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
             nt = len(t.get("trials") or [])
             np_ = len(t.get("papers") or [])
             nn = len(t.get("news") or [])
+            npa = len(t.get("patents") or [])
             nk = len(t.get("key_trials") or [])
-            if not (nt or np_ or nn or nk):
+            if not (nt or np_ or nn or npa or nk):
                 continue
             lines.append(_clean(f'{t.get("title")}：试验 {nt} 条 · 文献 {np_} 篇 · '
-                                f'新闻 {nn} 条 · 关键试验 {nk} 行', 120))
+                                f'专利 {npa} 件 · 新闻 {nn} 条 · 关键试验 {nk} 行', 120))
             for tr in (t.get("trials") or [])[:2]:
                 lines.append(_clean(f'　· {tr.get("nct") or ""} {tr.get("title")}', 104))
             for pp in (t.get("papers") or [])[:2]:
@@ -432,7 +436,8 @@ def _slide_method(prs, payload, agg, page):
     items = [
         "证据层：PubTator 3（文献+实体标注）、ClinicalTrials.gov（注册试验）、"
         "Open Targets（靶点-疾病-药物，含临床阶段）；",
-        "补充层：Tavily / Google News 新闻检索，仅作背景，不计入证据强度；",
+        "补充层：离线专利数据库（已抓取的专利语料）与 Tavily / Google News 新闻检索；"
+        "专利仅保留标题/摘要明确指向主题的条目，非穷尽，不计入主证据强度；",
         "溯源规则：每条证据分配 [n] 编号并可点击跳转原文；AI 结论强制内联引用，"
         "越界编号自动剔除；",
         "关键试验表（如有）：从公开报道逐篇抽取 HR/95%CI/样本量，缺失写「—」，不推断；",
@@ -445,7 +450,8 @@ def _slide_method(prs, payload, agg, page):
           "分子靶点 → 药物机制 → 临床证据：看板按此链条组织四类眼药水主题，"
           "并提供可回溯的来源索引。", 11, False, C_MUTED)
     _footer(s, "数据来源与许可：PubTator 3 / ClinicalTrials.gov（公共数据）；"
-               "Open Targets（CC BY 4.0）；Tavily（商业检索服务）。")
+               "Open Targets（CC BY 4.0）；离线专利数据库（补充，法律状态为库内字段）；"
+               "Tavily（商业检索服务）。")
 
 
 def _slide_charts(prs, agg, page):
@@ -596,9 +602,67 @@ def _slide_topic(prs, topic, page, filtered: bool = False):
               "（本主题不采集试验列表）", 10, False, C_MUTED)
 
     _footer(s, f"证据 {len(topic.get('trials') or []) + len(topic.get('papers') or [])} 条 · "
+               f"专利 {len(topic.get('patents') or [])} 件 · "
                f"来源索引 {len(topic.get('refs') or [])} 条 · "
                f"数据截至 {_stamp(topic.get('_payload_stamp')) or TODAY} · "
                f"编号 [n] 可回溯原文 · AI 内容仅供参考。")
+
+
+def _slide_patents(prs, topics, page, max_rows=9):
+    """专利补充层：逐主题列出经相关度过滤的专利（离线语料库，非穷尽）。"""
+    rows = []
+    for t in topics:
+        for pa in (t.get("patents") or []):
+            rows.append((t.get("title") or "", pa))
+    if not rows:
+        return 0
+    chunks = [rows[i:i + max_rows] for i in range(0, len(rows), max_rows)]
+    heads = ["主题", "公开号", "标题", "申请人", "优先权日", "法律状态", "权利要求"]
+    widths = [Inches(1.25), Inches(1.55), Inches(4.25), Inches(2.05),
+              Inches(0.92), Inches(0.92), Inches(0.72)]
+    for ci, chunk in enumerate(chunks):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        _bg(s, C_NAVY)
+        _header(s, "Patents · supplementary",
+                "专利补充（离线专利数据库 · 非穷尽）" if ci == 0
+                else f"专利补充（续 {ci + 1}）", page=page)
+        tbl_h = Inches(0.42) * (len(chunk) + 1)
+        shape = s.shapes.add_table(len(chunk) + 1, len(heads), MARGIN, Inches(1.62),
+                                   sum(widths, Emu(0)), tbl_h)
+        tbl = shape.table
+        for i, w in enumerate(widths):
+            tbl.columns[i].width = w
+        for c, h in enumerate(heads):
+            cell = tbl.cell(0, c)
+            cell.text = ""
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = RGBColor(0x1B, 0x3A, 0x55)
+            p = cell.text_frame.paragraphs[0]
+            r = p.add_run()
+            r.text = h
+            _font(r, 9.5, True, C_WHITE)
+        for ri, (tname, pa) in enumerate(chunk, start=1):
+            vals = [_clean(tname, 10), _clean(pa.get("pid"), 16),
+                    _clean(pa.get("title"), 52), _clean(pa.get("assignee"), 26),
+                    _clean(pa.get("priority_date") or "未标注", 10),
+                    _clean(pa.get("legal_status_cn") or pa.get("legal_status") or "未知", 10),
+                    str(pa.get("num_claims") or "—")]
+            for c, v in enumerate(vals):
+                cell = tbl.cell(ri, c)
+                cell.text = ""
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = C_NAVY2 if ri % 2 else RGBColor(0x10, 0x27, 0x3D)
+                cell.margin_left = cell.margin_right = Inches(0.04)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                p = cell.text_frame.paragraphs[0]
+                r = p.add_run()
+                r.text = v
+                _font(r, 8.2, False, C_WHITE)
+        _footer(s, f"共 {len(rows)} 件，本页 {len(chunk)} 件 · 来源：离线专利数据库（adc.chrisapp.xyz:50004/patent）"
+                   " · 按标题/摘要相关度过滤，宁缺毋滥 · 法律状态为库内字段，不等同于授权结论，"
+                   "也不构成自由实施（FTO）判断 · 专利不随时间筛选变化")
+        page += 1
+    return len(chunks)
 
 
 def _slide_sources(prs, topics, page, max_rows=26):
@@ -628,15 +692,15 @@ def _slide_closing(prs, agg):
           "小结", 40, True, C_WHITE)
     pts = [
         f"本轮共汇集 {agg['n_topics']} 个主题、{agg['n_trials']} 项试验、"
-        f"{agg['n_papers']} 篇文献与 {agg['n_refs']} 条来源索引；",
-        "全部结论附编号引用，可逐条回溯到 PMID / NCT / 靶点页面；",
+        f"{agg['n_papers']} 篇文献、{agg['n_patents']} 件专利与 {agg['n_refs']} 条来源索引；",
+        "全部结论附编号引用，可逐条回溯到 PMID / NCT / 靶点 / 专利公开页；",
         "关键试验数据由 AI 从公开报道抽取，正式引用前请核对原始摘要；",
         "数据每日 08:00 自动更新，互动看板支持筛选与检索。",
     ]
     _bullets(s, Inches(0.9), Inches(3.4), Inches(11.2), Inches(2.6), pts, 15)
     _text(s, Inches(0.9), Inches(6.2), Inches(11.2), Inches(0.4),
           f"AImednews · 生成于 {TODAY} · 来源：PubTator 3 / ClinicalTrials.gov / "
-          "Open Targets / Tavily / Google News", 11, False, C_MUTED)
+          "Open Targets / 离线专利数据库 / Tavily / Google News", 11, False, C_MUTED)
     _text(s, Inches(0.9), Inches(6.62), Inches(11.4), Inches(0.3),
           ATTRIBUTION + " · 非商业用途，引用请注明出处", 10, False, C_MUTED)
 
@@ -668,6 +732,7 @@ def build_pptx(payload: Dict[str, Any], flt_desc: str = "",
                 _slide_key_trials(prs, sub, page); page += 1
         _slide_topic(prs, t, page, filtered=bool(flt_desc)); page += 1
 
+    page += _slide_patents(prs, payload.get("topics") or [], page)
     _slide_sources(prs, payload.get("topics") or [], page); page += 1
     _slide_closing(prs, agg)
 

@@ -9,9 +9,12 @@
     - OpenTargets     靶点-疾病-药物（含临床阶段）  → genes
   补充：
     - Tavily          新闻情报（仅作补充，明确标注）→ news_queries
+    - 离线专利数据库   已抓取的专利库（adc.chrisapp.xyz:50004/patent）→ patent_queries
+                      只收录标题/摘要明确指向该主题的专利，法律状态为库内字段，非穷尽
 
 每个主题的 AI 结论强制引用上述来源编号，构建时做引用校验（防幻觉编号）。
 """
+import os
 
 TOPICS = [
     {
@@ -25,6 +28,13 @@ TOPICS = [
             "low-dose atropine myopia children trial",
             "低浓度阿托品 滴眼液 近视",
         ],
+        "patent_empty_hint": "离线专利库中未检索到阿托品/近视防控（myopia、atropine、muscarinic 等）直接相关专利；"
+                             "库以肿瘤领域为主，未检索到不代表不存在相关专利",
+        "patent_queries": ["myopia", "myopia AND treatment", "myopia AND progression",
+                           "atropine AND eye", "atropine AND ophthalmic"],
+        "patent_must": ["myopia", "myopic", "axial length", "near-sighted", "nearsighted",
+                        "pirenzepine", "7-methylxanthine"],
+        "patent_boost": ["atropine", "muscarinic", "cycloplegia", "refractive error"],
         "news_days": 120,
         "ct_cond": "Myopia",
         "ct_term": "atropine eye drops",
@@ -40,6 +50,13 @@ TOPICS = [
             "dry eye treatment cyclosporine lifitegrast perfluorohexyloctane",
             "干眼症 眼药水 新药",
         ],
+        "patent_queries": ["dry eye", "dry eye AND treatment", "dry eye AND ophthalmic",
+                           "keratoconjunctivitis sicca", "meibomian", "ocular surface"],
+        "patent_must": ["dry eye", "keratoconjunctivitis sicca", "tear film", "meibomian",
+                        "ocular surface", "diquafosol", "rebamipide", "lifitegrast",
+                        "perfluorohexyloctane"],
+        "patent_boost": ["cyclosporine", "tacrolimus", "inflammation", "secretagogue",
+                         "tear substitute"],
         "news_days": 120,
         "ct_cond": "Dry Eye Syndromes",
         "ct_term": "cyclosporine OR lifitegrast OR perfluorohexyloctane OR diquafosol OR rebamipide",
@@ -55,6 +72,14 @@ TOPICS = [
             "glaucoma topical therapy new drug trial",
             "青光眼 滴眼液 新药 降眼压",
         ],
+        "patent_queries": ["glaucoma", "glaucoma AND treatment", "glaucoma AND ophthalmic",
+                           "ocular hypertension", "intraocular pressure", "trabecular meshwork",
+                           "latanoprost", "rho kinase"],
+        "patent_must": ["glaucoma", "ocular hypertension", "intraocular pressure",
+                        "trabecular meshwork"],
+        "patent_boost": ["latanoprost", "netarsudil", "ripasudil", "rho kinase", "rock inhibitor",
+                         "bimatoprost", "travoprost", "timolol", "brimonidine", "dorzolamide",
+                         "brinzolamide", "prostaglandin"],
         "news_days": 120,
         "ct_cond": "Glaucoma",
         "ct_term": "latanoprost OR netarsudil OR prostaglandin OR ROCK inhibitor",
@@ -70,6 +95,11 @@ TOPICS = [
             "presbyopia eye drop FDA approval",
             "老视 老花眼 滴眼液 新药",
         ],
+        "patent_queries": ["presbyopia", "presbyopia AND treatment", "presbyopia AND lens",
+                           "pilocarpine", "presbyopic"],
+        "patent_must": ["presbyopia", "presbyopic", "crystalline lens", "zonule",
+                        "lens elasticity", "accommodation"],
+        "patent_boost": ["pilocarpine", "aceclidine", "lens"],
         "news_days": 120,
         "ct_cond": "Presbyopia",
         "ct_term": "pilocarpine OR aceclidine",
@@ -85,6 +115,24 @@ TOPICS = [
 CONFERENCES = []
 
 
+# ═══════════════════════ 离线专利数据库（已抓取的专利语料） ═══════════════════════
+# 来源：https://adc.chrisapp.xyz:50004/patent/ 的检索接口 /patent/api
+#   GET /search?q=<全文检索式>&limit=N → 命中 pid 列表（FTS 匹配权利要求/说明书正文）
+#   GET /detail?pid=<pid>&section=ab&chars=3000 → 标题/申请人/优先权日/法律状态/权利要求数/摘要
+# 说明：该库以 ADC / 双抗 / CAR-T 等肿瘤领域为主，眼科专利覆盖稀疏；因此
+#   - 只保留「标题或摘要明确出现主题病种词（patent_must）」的专利，宁缺毋滥；
+#   - 结果标注为「补充层 · 非穷尽」，法律状态是库内字段，不代表已授权或可自由实施；
+#   - 未检索到不代表不存在相关专利（myopia 主题当前即为空，看板如实显示空状态）。
+PATENT_API_BASE = os.environ.get("PATENT_API_BASE",
+                                 "https://adc.chrisapp.xyz:50004/patent/api")
+PATENT_PORTAL = os.environ.get("PATENT_PORTAL",
+                               "https://adc.chrisapp.xyz:50004/patent/")
+PATENT_KIND = "专利数据库"
+PATENT_MAX_PER_TOPIC = 5        # 每个主题最多展示的专利件数
+PATENT_SEARCH_LIMIT = 60        # 每条检索式取回的最大命中数
+PATENT_MIN_SCORE = 3            # 相关度门槛：至少 1 个主题词出现在摘要，或 1 个主题词出现在标题
+
+
 DASHBOARD = {
     "title": "眼药水药物研发情报看板",
     "subtitle": "滴眼液在研管线 · 试验/文献/靶点 · 来源可追溯",
@@ -98,4 +146,5 @@ DASHBOARD = {
     "max_trials_per_topic": 8,
     "max_papers_display": 6,      # 展示篇数（检索更多后按年份取最新）
     "max_papers_search": 12,
+    "max_patents": PATENT_MAX_PER_TOPIC,
 }

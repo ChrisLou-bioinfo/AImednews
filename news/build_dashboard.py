@@ -8,6 +8,7 @@
     - tools.opentargets   → 靶点-疾病-药物（含最高临床阶段）
     - ClinicalTrials v2   → 临床试验（query.cond 锚定病种 + query.term，同 medevidence/tools/clinicaltrials 端点）
   补充：
+    - 离线专利数据库（adc.chrisapp.xyz:50004/patent，按主题词检索 + 标题/摘要相关度过滤，非穷尽）
     - Tavily 新闻（明确标注"补充来源"，数量受控）
 
 核心约束：
@@ -452,6 +453,134 @@ def collect_papers(pt_query, book, cfg):
     return out
 
 
+# ═══════════════════════ 离线专利数据库（补充层） ═══════════════════════
+
+PATENT_LEGAL_CN = {
+    "Active": "有效", "Pending": "审查中", "Ceased": "终止", "Abandoned": "放弃",
+    "Expired": "到期", "Expired - Fee Related": "未缴年费失效",
+    "Expired - Lifetime": "期限届满", "Withdrawn": "撤回", "Revoked": "撤销",
+    "IP Right Grant": "权利授权", "IP Right Cessation": "权利终止",
+    "Application Discontinuation": "申请中止", "Not-in-force": "失效",
+    "unknown": "未知", "": "未知",
+}
+# 标题里出现这些词 → 属于器械/手术/诊断/疗法类，不是「滴眼液/药物」专利，不进专利卡
+PATENT_TITLE_EXCLUDE = re.compile(
+    r"\b(device|devices|apparatus|stimulation|implant|bleb|blebs|surgical|surgery|probe|"
+    r"sensor|spectacle\w*|contact lens|diagnos\w*|diagnostic|marker|markers|kit|kits)\b", re.I)
+
+
+def patent_legal_cn(s):
+    return PATENT_LEGAL_CN.get(str(s or "").strip(), str(s or "").strip() or "未知")
+
+
+def _patent_api_get(path, params, timeout=40):
+    url = config.PATENT_API_BASE.rstrip("/") + path
+    r = HTTP.get(url, params=params, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
+
+
+def _norm_title(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
+    """检索离线专利库并做相关性过滤，返回 (patents, stats)。
+
+    - /search 是全文检索（FTS 命中权利要求/说明书正文），噪声大 → 用 must/boost 词打分；
+    - 只保留「标题或摘要明确出现主题病种词」的专利（must 命中），宁缺毋滥；
+    - 同标题（同族）去重；按得分 → 优先权日 → 权利要求数排序；
+    - 网络失败返回空列表并记日志，不阻断构建。
+    """
+    stats = {"candidates": 0, "scored": 0, "kept": 0, "queries": len(queries or []),
+             "error": ""}
+    max_keep = int(max_keep if max_keep is not None
+                   else getattr(config, "PATENT_MAX_PER_TOPIC", 5))
+    limit = int(limit or getattr(config, "PATENT_SEARCH_LIMIT", 60))
+    min_score = int(getattr(config, "PATENT_MIN_SCORE", 3))
+    cand = {}
+    try:
+        for q in (queries or []):
+            d = _patent_api_get("/search", {"q": q, "limit": limit})
+            for h in (d.get("hits") or []):
+                pid = h.get("pid")
+                if pid and pid not in cand:
+                    cand[pid] = h
+    except Exception as e:  # noqa: BLE001
+        stats["error"] = str(e)[:200]
+        _log(f"      patents warn: 检索失败 {stats['error']}")
+        return [], stats
+    stats["candidates"] = len(cand)
+    if not cand:
+        return [], stats
+
+    def _detail(pid):
+        try:
+            d = _patent_api_get("/detail", {"pid": pid, "section": "ab", "chars": 3000})
+            return pid, (d or {})
+        except Exception:  # noqa: BLE001
+            return pid, {}
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        dets = dict(ex.map(_detail, list(cand.keys())))
+
+    rows = []
+    for pid, h in cand.items():
+        d = dets.get(pid) or {}
+        title = d.get("title") or h.get("title") or ""
+        abstract = d.get("abstract") or ""
+        if not title or PATENT_TITLE_EXCLUDE.search(title):
+            continue
+        tl, al = title.lower(), abstract.lower()
+        mh_t = [x for x in must if x.lower() in tl]
+        mh_a = [x for x in must if x.lower() in al]
+        if not (mh_t or mh_a):
+            continue
+        bt = [x for x in boost if x.lower() in tl]
+        ba = [x for x in boost if x.lower() in al]
+        score = 6 * len(mh_t) + 3 * len(mh_a) + 2 * len(bt) + len(ba)
+        if score < min_score:
+            continue
+        rows.append((score, pid, d, h, title, abstract, mh_t, mh_a, bt, ba))
+    stats["scored"] = len(rows)
+    rows.sort(key=lambda r: (-r[0], -int(str(r[2].get("priority_date") or "0").replace("-", "") or 0),
+                             -int(r[2].get("num_claims") or 0)))
+    seen, picked = set(), []
+    for r in rows:
+        key = _norm_title(r[4])
+        if key in seen:
+            continue
+        seen.add(key)
+        picked.append(r)
+        if len(picked) >= max_keep:
+            break
+
+    out = []
+    for score, pid, d, h, title, abstract, mh_t, mh_a, bt, ba in picked:
+        assignee = (d.get("assignee") or h.get("assignee") or "").strip() or "申请人未标注"
+        assignee = re.sub(r"\s{2,}", "；", assignee)
+        pdate = d.get("priority_date") or h.get("date") or ""
+        status = d.get("legal_status") or h.get("status") or ""
+        nclaims = d.get("num_claims") or h.get("nclaims") or ""
+        url = d.get("url") or f"https://patents.google.com/patent/{pid}/en"
+        label = (f"{pid} · {title} · {assignee[:70]} · 优先权日 {pdate or '未标注'} · "
+                 f"法律状态 {patent_legal_cn(status)} · 权利要求 {nclaims or '—'} 项")
+        detail = f"摘要：{abstract[:300]}" if abstract else ""
+        ref = book.add(getattr(config, "PATENT_KIND", "专利数据库"), label, url, detail)
+        out.append({
+            "pid": pid, "title": title, "assignee": assignee,
+            "priority_date": pdate, "legal_status": status,
+            "legal_status_cn": patent_legal_cn(status),
+            "num_claims": nclaims, "url": url,
+            "abstract": abstract[:700],
+            "modality": d.get("modality") or "",
+            "matched_terms": sorted(set(mh_t + mh_a))[:6],
+            "score": score, "ref": ref,
+        })
+    stats["kept"] = len(out)
+    return out, stats
+
+
 _TAVILY_DEAD = False   # 一次失败后本次构建不再尝试 Tavily（额度用尽时避免反复重试）
 
 
@@ -731,7 +860,8 @@ def synthesize(sources_block, instruction):
         "必须把具体数值列出来并附 [编号] 引用；证据中未给出的数值禁止推断或编造；\n"
         "4) 证据不足时明确写\"证据不足\"；\n"
         "5) 不要开场白、不要总结语、不要使用任何 markdown 符号（如 **）；\n"
-        "6) 优先依据 OpenTargets / ClinicalTrials.gov / PubTator 证据，Tavily 新闻仅作背景。\n\n"
+        "6) 优先依据 OpenTargets / ClinicalTrials.gov / PubTator 证据；离线专利数据库与 Tavily 新闻仅作补充背景"
+        "（专利需注明公开号与法律状态，法律状态不代表授权结论；若本主题专利证据为空，不要编造专利）。\n\n"
         f"任务：{instruction}\n\n编号证据列表：\n{sources_block}"
     )
     try:
@@ -825,7 +955,8 @@ CHIPS = [("all", "全部"), ("recruiting", "招募中"), ("active", "进行中")
 
 def render_topic(t):
     tid = t["id"]
-    ev_count = len(t["trials"]) + len(t["papers"]) + len(t["targets"])
+    ev_count = (len(t["trials"]) + len(t["papers"]) + len(t["targets"])
+                + len(t.get("patents") or []))
     parts = [f'<section class="topic" id="{tid}">']
     parts.append(
         f'<div class="topic-h"><h2>{esc(t["title"])}'
@@ -924,6 +1055,31 @@ def render_topic(t):
             f'<a class="cref" href="#r-{tid}-{pp["ref"]}">[{pp["ref"]}]</a></div>'
             f'<div class="s">PMID {esc(pp["pmid"])} · {esc(pp["year"] or "年份未注明")}</div>'
             f'<div class="s">{echips}</div></div>')
+    parts.append("</div>")
+
+    # 专利（补充层 · 离线专利数据库）
+    parts.append('<div class="block"><b class="sec">📜 专利（'
+                 f'<a href="{esc(config.PATENT_PORTAL)}" target="_blank">离线专利数据库</a>'
+                 ' · 补充 · 非穷尽）</b>')
+    pats = t.get("patents") or []
+    if not pats:
+        parts.append('<div class="empty">'
+                     + esc(t.get("patent_note") or
+                           "本主题在离线专利库中未检索到直接相关专利"
+                           "（库以肿瘤领域为主，眼科覆盖稀疏；不代表不存在相关专利）")
+                     + '</div>')
+    for pa in pats:
+        mch = "".join(f'<span class="tag">{esc(x)}</span>' for x in (pa.get("matched_terms") or []))
+        parts.append(
+            f'<div class="item"><div class="t">'
+            f'<a href="{esc(pa["url"])}" target="_blank">{esc(pa["title"])}</a>'
+            f'<span class="src">专利</span>'
+            f'<a class="cref" href="#r-{tid}-{pa["ref"]}">[{pa["ref"]}]</a></div>'
+            f'<div class="s">{esc(pa["pid"])} · {esc(pa["assignee"])} · 优先权日 '
+            f'{esc(pa["priority_date"] or "未标注")} · {esc(pa["legal_status_cn"])} · '
+            f'权利要求 {esc(pa.get("num_claims") or "—")} 项</div>'
+            f'<div class="s">{esc((pa.get("abstract") or "")[:260])}</div>'
+            f'<div class="s">{mch}</div></div>')
     parts.append("</div>")
 
     # 新闻（补充）
@@ -1138,11 +1294,13 @@ def build_charts(topics):
     SHORT = {t["id"]: t["title"][:12] for t in getattr(config, "TOPICS", [])}
     SHORT.update({c["id"]: c["title"][:12] for c in getattr(config, "CONFERENCES", [])})
     topics_bar = [{"label": SHORT.get(t["id"], t["title"][:12]),
-                   "value": len(t["trials"]) + len(t["papers"]) + len(t["targets"])}
+                   "value": len(t["trials"]) + len(t["papers"]) + len(t["targets"])
+                            + len(t.get("patents") or [])}
                   for t in topics]
     st_cnt, ph_cnt, yr_cnt, drug_stage = {}, {}, {}, {}
     seen_drugs = set()
-    src_cnt = {"OpenTargets": 0, "ClinicalTrials.gov": 0, "PubTator": 0, "新闻补充": 0}
+    src_cnt = {"OpenTargets": 0, "ClinicalTrials.gov": 0, "PubTator": 0,
+               getattr(config, "PATENT_KIND", "专利数据库"): 0, "新闻补充": 0}
     for t in topics:
         for s in t["refs"]:
             k = s["kind"]
@@ -1312,18 +1470,33 @@ def _process_topic(tp, args, key, cfg):
         _log(f"      关键试验清洗后：{len(key_trials)} 行"
              f"（含HR {sum(1 for r in key_trials if r['hr'] is not None)}）")
 
+    # ── 专利补充层（离线专利库；与新闻一样是补充证据，不改变主证据口径）──
+    patents, patent_stats = [], {"candidates": 0, "scored": 0, "kept": 0,
+                                 "queries": 0, "error": ""}
+    if (not getattr(args, "no_patents", False)
+            and tp.get("patent_queries") and not tp.get("_conference")):
+        patents, patent_stats = collect_patents(
+            tp.get("patent_queries"), tp.get("patent_must") or [],
+            tp.get("patent_boost") or [], book,
+            max_keep=tp.get("patent_max") or cfg.get("max_patents"))
+        _log(f"      专利 {len(patents)} 件（候选 {patent_stats['candidates']} → "
+             f"相关 {patent_stats['scored']}）"
+             + (f" warn: {patent_stats['error']}" if patent_stats.get("error") else ""))
+
     synth, used, invalid = "", [], 0
     if args.synth and book.items:
         instruction = f"围绕主题「{tp['title']}」，总结当前治疗格局与新进展、在研方向。"
         raw = synthesize(book.block(), instruction)
         synth, used, invalid = validate_citations(raw, len(book.items))
     _log(f"      靶点{len(targets)} 试验{len(trials)} 文献{len(papers)} 新闻{len(news)} "
-         f"关键试验{len(key_trials)} 来源{len(book.items)} "
+         f"专利{len(patents)} 关键试验{len(key_trials)} 来源{len(book.items)} "
          f"引用{len(used)}({'剔' + str(invalid) if invalid else 'OK'})")
 
     return {"id": tp["id"], "title": tp["title"], "subtitle": tp["subtitle"],
             "anchor_ym": tp.get("anchor_ym") or "",
             "targets": targets, "trials": trials, "papers": papers, "news": news,
+            "patents": patents, "patent_stats": patent_stats,
+            "patent_note": tp.get("patent_empty_hint") or "",
             "key_trials": key_trials,
             "refs": book.items, "synth": synth, "used": used, "invalid": invalid}
 
@@ -1338,6 +1511,8 @@ def main():
     p.add_argument("--no-trials", action="store_true")
     p.add_argument("--no-lit", action="store_true")
     p.add_argument("--no-targets", action="store_true")
+    p.add_argument("--no-patents", action="store_true",
+                   help="跳过离线专利库检索（默认开启）")
     p.add_argument("--jobs", type=int, default=min(4, len(config.TOPICS)))
     args = p.parse_args()
 
@@ -1405,13 +1580,14 @@ def main():
     n_papers = sum(len(t["papers"]) for t in topics)
     n_targets = sum(len(t["targets"]) for t in topics)
     n_news = sum(len(t["news"]) for t in topics)
+    n_patents = sum(len(t.get("patents") or []) for t in topics)
     n_refs = sum(len(t["refs"]) for t in topics)
-    evidence = n_trials + n_papers + n_targets
+    evidence = n_trials + n_papers + n_targets + n_patents
     kpis = {"evidence": evidence, "cards": [
         ("主题", len(topics)), ("证据条目", evidence),
         ("试验(招募中)", f"{n_recruiting}/{n_trials}"), ("文献", n_papers),
-        ("靶点", n_targets), ("新闻补充", n_news), ("来源索引", n_refs),
-        ("更新", dt.datetime.now().strftime("%m-%d %H:%M")),
+        ("靶点", n_targets), ("专利", n_patents), ("新闻补充", n_news),
+        ("来源索引", n_refs),
     ]}
     charts = build_charts(topics)
 
@@ -1425,12 +1601,13 @@ def main():
 <div class="sub">{esc(cfg['subtitle'])}</div>
 <div class="meta"><span>生成：<b>{esc(now)}</b></span>
 <span>证据主体：<b>PubTator 3 · ClinicalTrials.gov · OpenTargets</b>（MedEvidence 体系）</span>
+<span>专利：<b>离线专利数据库（补充 · 非穷尽）</b></span>
 <span>新闻：<b>Tavily（补充）</b></span>
 <span>结论均带 <b>[n]</b> 来源编号</span>
 <span class="controls"><input id="q" placeholder="🔍 全局搜索证据…">
 <button id="expand">收起全部</button></span></div></header>
 <div class="container">{body}</div>
-<footer>{esc(cfg['author'])} · 证据：PubTator 3 / ClinicalTrials.gov / OpenTargets · 新闻补充：Tavily ·
+<footer>{esc(cfg['author'])} · 证据：PubTator 3 / ClinicalTrials.gov / OpenTargets · 专利补充：离线专利数据库 · 新闻补充：Tavily ·
 AI 生成内容仅供参考，请以原始来源为准 · 点击主题标题折叠<br>{esc(cfg.get('attribution', ''))}</footer>
 <button id="totop">↑</button>
 <script>{JS}</script></body></html>"""
