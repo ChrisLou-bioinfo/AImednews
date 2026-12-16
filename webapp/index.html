@@ -211,6 +211,29 @@ main{min-width:0}
 .drow .dttl a{color:var(--txt)}
 .drow .dttl a:hover{color:var(--blue)}
 
+/* 全部专利列表面板（点击 KPI「专利」或「全部专利」按钮展开） */
+#patPanelCard{background:var(--panel);border:1px solid rgba(122,92,196,.45);border-radius:16px;
+  margin-bottom:20px;overflow:hidden;box-shadow:0 4px 18px rgba(28,39,51,.08)}
+#patPanelCard .ph{padding:12px 20px;background:linear-gradient(180deg,var(--panel3),var(--panel2));
+  border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;
+  gap:12px;flex-wrap:wrap}
+#patPanelCard .pt{font-size:15px;font-weight:700;color:#16202c;display:flex;align-items:center;gap:8px}
+#patPanelCard .pn{display:inline-block;background:#efe9fb;color:#5b3fa8;border:1px solid #d9cdf3;
+  border-radius:12px;padding:1px 11px;font-size:12px;font-weight:700}
+#patPanelCard .pnote{font-size:11px;color:var(--faint);padding:8px 20px 0}
+#patPanelCard .plist{padding:4px 0 8px}
+.prow{padding:11px 20px;border-top:1px solid var(--line)}
+.prow:first-child{border-top:none}
+.prow:hover{background:var(--panel2)}
+.prow .pttl{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prow .pttl a{color:var(--txt)}
+.prow .pttl a:hover{color:var(--blue)}
+.prow .pmeta{font-size:12px;color:var(--sub);margin-top:4px}
+.prow .pabs{font-size:12px;color:var(--sub);margin-top:3px;line-height:1.55}
+.prow .pstat{font-weight:600;color:#5b3fa8}
+.kpi[data-act]{cursor:pointer;transition:.12s}
+.kpi[data-act]:hover{border-color:#7a5cc4;box-shadow:0 4px 14px rgba(122,92,196,.18)}
+
 /* 主题卡 */
 .topic{background:var(--panel);border:1px solid var(--line);border-radius:16px;
   margin-bottom:20px;overflow:hidden;box-shadow:0 1px 3px rgba(28,39,51,.04)}
@@ -424,9 +447,11 @@ footer{color:var(--faint);font-size:12px;text-align:center;padding:26px 20px 40p
       <button class="mini-btn" id="exportPPTXBtn" style="background:#2FBF8F;color:#04231a;font-weight:700">📊 导出 PPTX（可编辑）</button>
       <button class="mini-btn" id="exportPPTBtn">📤 导出网页版</button>
       <button class="mini-btn" id="chartReset">↺ 重置图表</button>
+      <button class="mini-btn" id="patListBtn" data-act="patlist" title="展开/收起所有主题的专利列表">📜 全部专利</button>
     </div>
     <div class="charts" id="charts"></div>
     <div id="drill"></div>
+    <div id="patPanel"></div>
     <div id="overview"></div>
 
     <div class="ask" id="askPanel">
@@ -578,6 +603,9 @@ document.addEventListener('click',function(e){
     else{F.year=v;F.month='all';drill=true;msg='已按 '+v+' 年筛选，下方为匹配详情';}}
   else if(k==='ym'){var ym=v.split('-');F.year=ym[0];F.month=ym[1];drill=true;
     msg='已按 '+ym[0]+' 年 '+ym[1]+' 月筛选，下方为匹配详情';}
+  else if(k==='patlist'){
+    PAT_OPEN=!PAT_OPEN;
+    msg=PAT_OPEN?'已展开全部专利列表（'+allPatents().length+' 件）':'已收起专利列表';}
   else if(k==='src'){
     var nm={trial:'ClinicalTrials 试验',paper:'PubTator 文献',
       target:'OpenTargets 靶点',patent:'专利数据库',news:'新闻补充'}[v]||v;
@@ -592,6 +620,8 @@ document.addEventListener('click',function(e){
   buildStaticFilters();renderAll();toast(msg);
   if(drill){var dc=$('drillCard');
     if(dc)setTimeout(function(){dc.scrollIntoView({behavior:'smooth',block:'start'});},120);}
+  if(k==='patlist'&&PAT_OPEN){var pc=$('patPanelCard');
+    if(pc)setTimeout(function(){pc.scrollIntoView({behavior:'smooth',block:'start'});},120);}
 });
 
 /* ═══════════ 日期解析 ═══════════ */
@@ -738,8 +768,49 @@ function view(){
   return out;
 }
 
+/* ═══════════ 全部专利列表面板（点击 KPI「专利」或「全部专利」按钮） ═══════════ */
+var PAT_OPEN=false;
+function allPatents(){
+  var v=view(),rows=[];
+  v.forEach(function(x){x.patents.forEach(function(p){rows.push({p:p,tp:x.P});});});
+  return rows;
+}
+function renderPatentPanel(){
+  var d=$('patPanel'); if(!d)return;
+  if(!PAT_OPEN){d.innerHTML='';return;}
+  var rows=allPatents();
+  var h='<div id="patPanelCard"><div class="ph"><div class="pt">📜 全部专利'+
+    '<span class="pn">'+rows.length+' 件</span></div>'+
+    '<div class="pops"><button class="mini-btn" onclick="exportPPTX()">📊 导出PPTX</button>'+
+    '<button class="mini-btn" onclick="togglePatentPanel(false)">✕ 收起</button></div></div>'+
+    '<div class="pnote">离线专利数据库检索 · 补充层 · 非穷尽（库以肿瘤领域为主，眼科覆盖稀疏）· '+
+    '按标题/摘要相关度过滤 · 法律状态为库内字段，不等同于授权结论，也不构成自由实施（FTO）判断</div>';
+  if(!rows.length){
+    h+='<div class="empty" style="padding:10px 20px">当前筛选条件下没有命中专利（可尝试放宽关键词，或在左侧「数据来源」勾选「专利数据库」）</div>';
+  }else{
+    h+='<div class="plist">'+rows.map(function(r){
+      var p=r.p,tp=r.tp;
+      return'<div class="prow"><div class="pttl"><a href="'+esc(p.url)+'" target="_blank">'+esc(p.title)+'</a>'+
+        '<span class="badge gray" data-act="goto:'+esc(tp.id)+'">↦ '+esc(tp.title.slice(0,14))+'</span></div>'+
+        '<div class="pmeta"><b>'+esc(p.pid)+'</b> · '+esc(p.assignee||'申请人未标注')+
+        ' · 优先权日 '+esc(p.priority_date||'未标注')+
+        ' · <span class="pstat">'+esc(p.legal_status_cn||p.legal_status||'未知')+'</span>'+
+        ' · 权利要求 '+esc(p.num_claims||'—')+' 项</div>'+
+        (p.abstract?'<div class="pabs">'+esc(p.abstract.slice(0,260))+(p.abstract.length>260?'…':'')+'</div>':'')+
+        '</div>';}).join('')+'</div>';
+  }
+  h+='</div>';
+  d.innerHTML=h;
+}
+function togglePatentPanel(force){
+  PAT_OPEN=(force==null)?!PAT_OPEN:!!force;
+  renderAll();
+  if(PAT_OPEN){var el=$('patPanelCard');
+    if(el)setTimeout(function(){el.scrollIntoView({behavior:'smooth',block:'start'});},80);}
+}
+
 /* ═══════════ 渲染 ═══════════ */
-function renderAll(){renderKpis();renderCharts();renderDrill();renderOverview();renderTopics();renderFoot();refreshCounts();;try{window.glossarize&&window.glossarize();}catch(e){}}
+function renderAll(){renderKpis();renderCharts();renderDrill();renderPatentPanel();renderOverview();renderTopics();renderFoot();refreshCounts();;try{window.glossarize&&window.glossarize();}catch(e){}}
 
 /* ═══════════ 总览：AI 跨主题总结 + 筛选命中 ═══════════ */
 function renderOverview(){
@@ -779,11 +850,12 @@ function drillSig(){return activeFilterDesc().join('|');}
 function renderDrill(){
   var d=$('drill'),a=activeFilterDesc();
   if(!a.length){d.innerHTML='';DRILL_REPORT=null;return;}
-  var v=view(),trials=[],papers=[],newsArr=[];
+  var v=view(),trials=[],papers=[],newsArr=[],patArr=[];
   v.forEach(function(x){
     x.trials.forEach(function(t){trials.push({t:t,tp:x.P});});
     x.papers.forEach(function(p){papers.push({p:p,tp:x.P});});
     x.news.forEach(function(n){newsArr.push(n);});
+    (x.patents||[]).forEach(function(p){patArr.push({p:p,tp:x.P});});
   });
   var more=trials.length>DRILL_MAX?trials.length-DRILL_MAX:0;
   var h='<div id="drillCard"><div class="dh"><div class="dt">🔍 筛选命中：'+
@@ -792,7 +864,7 @@ function renderDrill(){
     '<button class="mini-btn" onclick="exportPPTX()" style="background:#2FBF8F;color:#04231a;font-weight:700">📊 导出PPTX</button>'+
     '<button class="mini-btn" onclick="exportPPT()">📤 导出网页版</button>'+
     '<button class="mini-btn" onclick="clearDrill()">✕ 清除筛选</button></div></div>'+
-    '<div class="dnote">试验 '+trials.length+' · 文献 '+papers.length+' · 新闻 '+newsArr.length+
+    '<div class="dnote">试验 '+trials.length+' · 文献 '+papers.length+' · 专利 '+patArr.length+' · 新闻 '+newsArr.length+
     ' —— 点击图表筛选后，命中内容在此展现；行尾标签可跳到对应主题卡</div>'+
     '<div class="dbody">'+
     (trials.length?trials.slice(0,DRILL_MAX).map(function(r){return renderDrillRow(r.t,r.tp);}).join('')+
@@ -805,6 +877,16 @@ function renderDrill(){
         return'<div class="drow"><span class="dttl"><a href="https://pubmed.ncbi.nlm.nih.gov/'+esc(r.p.pmid)+
           '/" target="_blank">'+esc(r.p.title)+'</a></span><span class="nct">PMID '+esc(r.p.pmid)+
           '</span><span class="badge gray" data-act="goto:'+esc(r.tp.id)+'">↦ '+esc(r.tp.title.slice(0,14))+'</span></div>';
+      }).join('');
+  }
+  if(patArr.length){
+    h+='<div style="padding:10px 20px 2px"><b class="sTitle" style="margin:0">📜 命中专利 '+patArr.length+
+      '<span class="more">离线专利数据库 · 补充 · 非穷尽</span></b></div>'+
+      patArr.map(function(r){
+        return'<div class="drow"><span class="dttl"><a href="'+esc(r.p.url)+'" target="_blank">'+esc(r.p.title)+'</a></span>'+
+          '<span class="nct">'+esc(r.p.pid)+'</span>'+
+          '<span class="badge gray">'+esc(r.p.legal_status_cn||r.p.legal_status||'未知')+'</span>'+
+          '<span class="badge gray" data-act="goto:'+esc(r.tp.id)+'">↦ '+esc(r.tp.title.slice(0,14))+'</span></div>';
       }).join('');
   }
   if(DRILL_REPORT&&DRILL_REPORT.sig===drillSig()&&DRILL_REPORT.data.answer){
@@ -889,15 +971,17 @@ function renderKpis(){
     ['🧪','临床试验（展示）',nT+'<small> / 匹配 '+(nMatch||'—')+'</small>','var(--grad)','当前筛选下实际展示的试验条数；「匹配」为 ClinicalTrials.gov 检索命中总数（每主题取最新 50 条展示）'],
     ['✅','招募中',nR+'<small> / 展示 '+nT+'</small>','#2f86e0','状态为 RECRUITING（招募中）的试验数量'],
     ['📄','文献',nP+'<small> 篇</small>','#5c7fa3','PubTator 3 检索、跨归档去重后的文献数（随筛选变化）'],
-    ['📜','专利',nPat+'<small> 件</small>','#7a5cc4','离线专利库检索、按标题/摘要相关度过滤后的专利件数（补充层，非穷尽）'],
+    ['📜','专利',nPat+'<small> 件</small>','#7a5cc4','离线专利库检索、按标题/摘要相关度过滤后的专利件数（补充层，非穷尽）· 点击查看全部专利列表','patlist'],
     ['📰','新闻补充',nN+'<small> 条</small>','#8d9db5','新闻补充条数（Tavily / Google News RSS，非证据源）'],
     ['📚','来源索引',nSrc+'<small> 条</small>','#3b8ae8','各主题底部「来源索引」可溯源引用的条数'],
     ['🗂','主题',v.length+'<small> / '+PREP.topics.length+'</small>','#2464b8','左侧面板勾选启用的主题数'],
   ];
   $('kpis').innerHTML=cards.map(function(c){
-    return'<div class="kpi" style="--kc:'+c[3]+'" data-tip="'+esc(tipHTML(c[1],c[4]))+
+    return'<div class="kpi" style="--kc:'+c[3]+(c[5]?';cursor:pointer':'')+'"'+
+      (c[5]?' data-act="'+c[5]+'"':'')+' data-tip="'+esc(tipHTML(c[1],c[4]))+
       '"><span class="kico">'+c[0]+'</span><b>'+c[2]+'</b><span>'+c[1]+'</span></div>';
   }).join('');
+  var pb=$('patListBtn');if(pb)pb.textContent='📜 全部专利（'+nPat+'）';
 }
 
 /* donut：meta=[{act,tip1,tip2,tip3}] 与 data 平行，可 null */
