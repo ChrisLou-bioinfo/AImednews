@@ -43,7 +43,7 @@ Tavily（补充层）─────┘                         ▼
 | 试验 | ClinicalTrials.gov API v2 `query.cond` + `query.term` | 用 cond 限定瘤种；早期用 term 直接塞 "MET lung cancer" 会误匹配 mother-to-child transmission |
 | 文献 | PubTator 3 `search_text` + `export_pmids`；PubMed E-utilities 补 pubdate | 需要 `MEDEX_PATH` 指向 MedEvidence；未安装时该层为空，其余功能不受影响 |
 | 靶点 | Open Targets GraphQL `drug.maximumClinicalStage` | 字段名随版本变化，出错时优先核对 schema |
-| 专利 | 离线专利库 `/patent/api/search` + `/detail?section=ab` | 补充层。`/search` 是全文检索（命中权利要求/说明书），噪声大，必须用 `patent_must` 主题词要求标题或摘要命中，再按 `patent_boost` 词加权；剔除器械/诊断/手术类标题；同标题家族去重；每主题最多 5 件。库以 ADC / 双抗 / CAR-T 等肿瘤领域为主，眼科覆盖稀疏（近视/阿托品当前为 0 条，看板如实显示空状态）。法律状态是库内字段，不代表授权结论。专利不随时间筛选变化。`--no-patents` 可跳过 |
+| 专利 | 离线专利库 `/patent/api/search` + `/detail?section=ab` | 补充层。`/search` 是全文检索（命中权利要求/说明书），噪声大，必须用 `patent_must` 主题词要求标题或摘要命中，再按 `patent_boost` 词加权；剔除器械/诊断/手术类标题；同标题家族去重；每主题最多 30 件（安全上限，实际由相关度门槛决定）；每条检索式取 500 条命中（接口上限）。`/stats` 取全库总数（约 2.5 万件）写进 `patent_library.total`，页面展示「全库 → 本主题候选 → 命中 → 展示」漏斗，说明看板件数是按眼科主题筛出的子集而非全库。库以 ADC / 双抗 / CAR-T 等肿瘤领域为主，眼科覆盖稀疏（近视/阿托品当前为 0 条，看板如实显示空状态）。法律状态是库内字段，不代表授权结论。专利不随时间筛选变化。`--no-patents` 可跳过 |
 | 新闻/会议 | Tavily（需 Key） | 仅作背景层；会议卡另做"报道正文 → 结构化结果表"抽取 |
 
 会议卡额外机制：

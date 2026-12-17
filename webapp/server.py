@@ -667,7 +667,8 @@ def merge_archives(archives):
         m["trials"] = []  # 由实时层填充
         topics.append(m)
     return {"topics": topics, "latest_generated_at": latest.get("generated_at", ""),
-            "global": latest.get("global", {}), "archive_days": [a[0] for a in archives]}
+            "global": latest.get("global", {}), "archive_days": [a[0] for a in archives],
+            "patent_library": latest.get("patent_library", {})}
 
 
 # ═══════════════════════ 导出筛选（按看板当前条件裁剪） ═══════════════════════
@@ -943,6 +944,7 @@ class DataHub:
             "archive_days": base["archive_days"] if base else [],
             "latest_generated_at": base["latest_generated_at"] if base else "",
             "global": base.get("global") or {} if base else {},
+            "patent_library": (base.get("patent_library") or {}) if base else {},
             "topics": topics,
         }
         with self.lock:

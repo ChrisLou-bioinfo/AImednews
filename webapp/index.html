@@ -704,6 +704,14 @@ function prepare(){
   if(F.topics.size===0)PREP.topics.forEach(function(t){F.topics.add(t.id);});
 }
 
+function patentLibTotal(){
+  return (DATA&&DATA.patent_library&&DATA.patent_library.total)||0;
+}
+function patentUniqueCount(){
+  var seen={},n=0;
+  (DATA.topics||[]).forEach(function(t){(t.patents||[]).forEach(function(p){if(p.pid&&!seen[p.pid]){seen[p.pid]=1;n++;}});});
+  return n;
+}
 /* ═══════════ 筛选 ═══════════ */
 function timeOK(it){
   if(F.year!=='all'&&it._y!==+F.year)return false;
@@ -770,9 +778,17 @@ function view(){
 
 /* ═══════════ 全部专利列表面板（点击 KPI「专利」或「全部专利」按钮） ═══════════ */
 var PAT_OPEN=false;
+function patUnique(v){
+  var seen={},n=0;
+  (v||[]).forEach(function(x){(x.patents||[]).forEach(function(p){if(p.pid&&!seen[p.pid]){seen[p.pid]=1;n++;}});});
+  return n;
+}
 function allPatents(){
-  var v=view(),rows=[];
-  v.forEach(function(x){x.patents.forEach(function(p){rows.push({p:p,tp:x.P});});});
+  var v=view(),rows=[],seen={};
+  v.forEach(function(x){x.patents.forEach(function(p){
+    if(p.pid&&seen[p.pid])return;      /* 同一公开号可能同时命中多个主题，只列一次 */
+    if(p.pid)seen[p.pid]=1;
+    rows.push({p:p,tp:x.P});});});
   return rows;
 }
 function renderPatentPanel(){
@@ -784,7 +800,10 @@ function renderPatentPanel(){
     '<div class="pops"><button class="mini-btn" onclick="exportPPTX()">📊 导出PPTX</button>'+
     '<button class="mini-btn" onclick="togglePatentPanel(false)">✕ 收起</button></div></div>'+
     '<div class="pnote">离线专利数据库检索 · 补充层 · 非穷尽（库以肿瘤领域为主，眼科覆盖稀疏）· '+
-    '按标题/摘要相关度过滤 · 法律状态为库内字段，不等同于授权结论，也不构成自由实施（FTO）判断</div>';
+    '按标题/摘要相关度过滤 · 法律状态为库内字段，不等同于授权结论，也不构成自由实施（FTO）判断'+
+    (patentLibTotal()?'<br>全库 <b>'+patentLibTotal().toLocaleString()+'</b> 件；本看板四主题共筛出 '+
+    esc((DATA.topics||[]).map(function(t){return (t.patents||[]).length;}).reduce(function(a,b){return a+b;},0))+
+    ' 条（按公开号去重后 '+patentUniqueCount()+' 件）—— 这是按眼科主题筛出的子集，不是全库；未命中的不代表不存在相关专利':'')+'</div>';
   if(!rows.length){
     h+='<div class="empty" style="padding:10px 20px">当前筛选条件下没有命中专利（可尝试放宽关键词，或在左侧「数据来源」勾选「专利数据库」）</div>';
   }else{
@@ -857,6 +876,7 @@ function renderDrill(){
     x.news.forEach(function(n){newsArr.push(n);});
     (x.patents||[]).forEach(function(p){patArr.push({p:p,tp:x.P});});
   });
+  var _seenPid={};patArr=patArr.filter(function(r){if(!r.p.pid)return true;if(_seenPid[r.p.pid])return false;_seenPid[r.p.pid]=1;return true;});
   var more=trials.length>DRILL_MAX?trials.length-DRILL_MAX:0;
   var h='<div id="drillCard"><div class="dh"><div class="dt">🔍 筛选命中：'+
     a.map(function(x){return'<span class="badge">'+x+'</span>';}).join('')+
@@ -966,12 +986,13 @@ function renderKpis(){
   var v=view(),nT=0,nR=0,nP=0,nN=0,nSrc=0,nMatch=0,nPat=0;
   v.forEach(function(x){nT+=x.trials.length;nR+=x.trials.filter(function(t){return t.status==='RECRUITING';}).length;
     nP+=x.papers.length;nN+=x.news.length;nPat+=x.patents.length;nSrc+=(x.P.refs||[]).length;});
+  var nPatU=patUnique(v);
   v.forEach(function(x){if(DATA.ct_total_counts&&DATA.ct_total_counts[x.P.id]!=null)nMatch+=DATA.ct_total_counts[x.P.id];});
   var cards=[
     ['🧪','临床试验（展示）',nT+'<small> / 匹配 '+(nMatch||'—')+'</small>','var(--grad)','当前筛选下实际展示的试验条数；「匹配」为 ClinicalTrials.gov 检索命中总数（每主题取最新 50 条展示）'],
     ['✅','招募中',nR+'<small> / 展示 '+nT+'</small>','#2f86e0','状态为 RECRUITING（招募中）的试验数量'],
     ['📄','文献',nP+'<small> 篇</small>','#5c7fa3','PubTator 3 检索、跨归档去重后的文献数（随筛选变化）'],
-    ['📜','专利',nPat+'<small> 件</small>','#7a5cc4','离线专利库检索、按标题/摘要相关度过滤后的专利件数（补充层，非穷尽）· 点击查看全部专利列表','patlist'],
+    ['📜','专利',nPatU+'<small> 件</small>','#7a5cc4','离线专利库（全库 '+patentLibTotal().toLocaleString()+' 件）中按眼科主题筛出的相关专利，按公开号去重后 '+nPatU+' 件（四主题条目 '+nPat+' 条，跨主题重复只计一次；补充层，非穷尽）· 点击查看全部专利列表','patlist'],
     ['📰','新闻补充',nN+'<small> 条</small>','#8d9db5','新闻补充条数（Tavily / Google News RSS，非证据源）'],
     ['📚','来源索引',nSrc+'<small> 条</small>','#3b8ae8','各主题底部「来源索引」可溯源引用的条数'],
     ['🗂','主题',v.length+'<small> / '+PREP.topics.length+'</small>','#2464b8','左侧面板勾选启用的主题数'],
@@ -981,7 +1002,7 @@ function renderKpis(){
       (c[5]?' data-act="'+c[5]+'"':'')+' data-tip="'+esc(tipHTML(c[1],c[4]))+
       '"><span class="kico">'+c[0]+'</span><b>'+c[2]+'</b><span>'+c[1]+'</span></div>';
   }).join('');
-  var pb=$('patListBtn');if(pb)pb.textContent='📜 全部专利（'+nPat+'）';
+  var pb=$('patListBtn');if(pb)pb.textContent='📜 全部专利（'+nPatU+'）';
 }
 
 /* donut：meta=[{act,tip1,tip2,tip3}] 与 data 平行，可 null */
@@ -1279,6 +1300,12 @@ function renderTopic(x){
   var pats=x.patents||[];
   h+='<div class="sec" style="margin-top:16px"><b class="sTitle">📜 专利<span class="n">'+pats.length+'</span>'+
     '<span class="more"><a href="https://adc.chrisapp.xyz:50004/patent/" target="_blank">离线专利数据库</a>检索 · 补充层 · 非穷尽（库以肿瘤领域为主，眼科覆盖稀疏）</span></b>';
+  var _pst=P.patent_stats||{};
+  if(_pst.candidates){
+    h+='<div class="hint" style="margin:-2px 0 8px">本主题：检索候选 '+_pst.candidates+' 件 → 标题/摘要命中主题词 '+(_pst.scored||0)+
+      ' 件 → 展示 '+pats.length+' 件'+(patentLibTotal()?'　｜　全库 '+patentLibTotal().toLocaleString()+' 件，四主题共筛出 '+
+      (DATA.topics||[]).reduce(function(a,t){return a+((t.patents||[]).length);},0)+' 条（去重 '+patentUniqueCount()+' 件，按眼科主题筛出的子集，不是全库）':'')+'</div>';
+  }
   if(!pats.length){
     h+='<div class="empty">'+
       esc(P.patent_note||'本主题在离线专利库中未检索到直接相关专利（库以肿瘤领域为主，眼科覆盖稀疏；未检索到不代表不存在相关专利；专利数据为补充层，不计入主证据强度）')+
@@ -1658,8 +1685,8 @@ function buildDeck(v,IMG,css){
   var stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes());
   var nT=0,nP=0,nN=0,nR=0,nPat=0;
   v.forEach(function(x){nT+=x.trials.length;nP+=x.papers.length;nN+=x.news.length;
-    nPat+=(x.patents||[]).length;
     nR+=x.trials.filter(function(t){return t.status==='RECRUITING';}).length;});
+  nPat=patUnique(v);
   var S=[];
   var foot='<div class="deck-footer"><span class="dim2">AImednews · 数据以编号来源为准</span>'+
     '<span class="slide-number" data-current="1" data-total="1"></span></div>';
@@ -1809,8 +1836,9 @@ function exportPPTX(){
     sel.news[pid]=x.news.map(function(n){return n.url||'';}).filter(Boolean);
     sel.targets[pid]=!!x.showTargets;
     sel.patents[pid]=(x.patents||[]).map(function(p){return p.pid||'';}).filter(Boolean);
-    nT+=sel.trials[pid].length;nP+=sel.papers[pid].length;nN+=sel.news[pid].length;nPat+=sel.patents[pid].length;
+    nT+=sel.trials[pid].length;nP+=sel.papers[pid].length;nN+=sel.news[pid].length;
   });
+  nPat=patUnique(vv);
   var includeConf=!!(document.getElementById('exportConf')&&document.getElementById('exportConf').checked);
   var body={
     refresh:false,

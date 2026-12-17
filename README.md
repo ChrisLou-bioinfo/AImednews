@@ -159,10 +159,14 @@ python3 webapp/server.py --port 8899
 ```
 
 专利接口地址在 `config.py`：`PATENT_API_BASE`（默认 `https://adc.chrisapp.xyz:50004/patent/api`）、
-`PATENT_PORTAL`（库入口）、`PATENT_MAX_PER_TOPIC`（每主题最多 5 件）、`PATENT_SEARCH_LIMIT`（每条检索式取 60 条命中）、
-`PATENT_MIN_SCORE`（相关度门槛 3）。采集流程：`/search` 去重 → `/detail?section=ab` 取标题/摘要/申请人/优先权日/法律状态/权利要求数 →
+`PATENT_PORTAL`（库入口）、`PATENT_MAX_PER_TOPIC`（每主题最多 30 件，仅作安全上限，实际按相关度门槛决定）、
+`PATENT_SEARCH_LIMIT`（每条检索式取回 500 条命中，接口上限）、`PATENT_MIN_SCORE`（相关度门槛 3）。
+采集流程：`/search` 去重 → `/detail?section=ab` 取标题/摘要/申请人/优先权日/法律状态/权利要求数 →
 剔除标题属器械/诊断/手术类的条目 → 要求标题或摘要命中主题词 → 打分排序（标题命中权重高于摘要）→ 同标题家族去重 → 取前 N。
 每条专利登记进 `SourceBook`（kind=`专利数据库`），带 `[n]` 引用；未检索到的主题如实显示空状态，不补造。
+看板里的件数是**按眼科主题从全库（2.5 万件，以 ADC/双抗/CAR-T 等肿瘤领域为主）筛出的相关子集，不是全库**；
+构建时调 `/stats` 取全库总数写进 `data.json` 的 `patent_library.total`，页面在主题专利区、全部专利面板和 KPI 提示里显示
+「全库 N 件 → 本主题候选 X → 标题/摘要命中 Y → 展示 Z」的漏斗，避免被误读为库里只有 8 件。
 
 ### 年度会议库（`CONFERENCES`）
 

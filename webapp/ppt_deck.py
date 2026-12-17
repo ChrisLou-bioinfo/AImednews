@@ -308,7 +308,7 @@ def _agg(payload: Dict[str, Any]) -> Dict[str, Any]:
             "n_papers": sum(len(t.get("papers") or []) for t in topics),
             "n_refs": sum(len(t.get("refs") or []) for t in topics),
             "n_news": sum(len(t.get("news") or []) for t in topics),
-            "n_patents": sum(len(t.get("patents") or []) for t in topics)}
+            "n_patents": len(_patents_unique(topics))}
 
 
 def _picture_fit(slide, name: str, left, top, box_w, box_h,
@@ -608,12 +608,22 @@ def _slide_topic(prs, topic, page, filtered: bool = False):
                f"编号 [n] 可回溯原文 · AI 内容仅供参考。")
 
 
-def _slide_patents(prs, topics, page, max_rows=9):
-    """专利补充层：逐主题列出经相关度过滤的专利（离线语料库，非穷尽）。"""
-    rows = []
+def _patents_unique(topics):
+    """按公开号去重的专利条目（同一专利可能同时命中多个主题）。"""
+    seen, out = set(), []
     for t in topics:
         for pa in (t.get("patents") or []):
-            rows.append((t.get("title") or "", pa))
+            pid = pa.get("pid") or id(pa)
+            if pid in seen:
+                continue
+            seen.add(pid)
+            out.append((t.get("title") or "", pa))
+    return out
+
+
+def _slide_patents(prs, topics, page, max_rows=9):
+    """专利补充层：逐主题列出经相关度过滤的专利（离线语料库，非穷尽）。"""
+    rows = _patents_unique(topics)
     if not rows:
         return 0
     chunks = [rows[i:i + max_rows] for i in range(0, len(rows), max_rows)]

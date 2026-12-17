@@ -484,6 +484,19 @@ def _norm_title(s):
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
 
+def patent_library_stats():
+    """库级规模（/stats）——用于向读者说明「看板里的件数 = 按眼科主题筛出的子集，不是全库」。
+
+    失败返回 {}，不阻断构建。
+    """
+    try:
+        d = _patent_api_get("/stats", {})
+        return {"total": int(d.get("total") or 0)}
+    except Exception as e:  # noqa: BLE001
+        _log(f"      patents warn: 库统计失败 {str(e)[:120]}")
+        return {}
+
+
 def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
     """检索离线专利库并做相关性过滤，返回 (patents, stats)。
 
@@ -1062,6 +1075,11 @@ def render_topic(t):
                  f'<a href="{esc(config.PATENT_PORTAL)}" target="_blank">离线专利数据库</a>'
                  ' · 补充 · 非穷尽）</b>')
     pats = t.get("patents") or []
+    _ps = t.get("patent_stats") or {}
+    if _ps.get("candidates"):
+        parts.append(f'<div class="hint">本主题检索候选 {_ps.get("candidates", 0)} 件 → '
+                     f'标题/摘要命中主题词 {_ps.get("scored", 0)} 件 → 展示 {len(pats)} 件'
+                     f'（离线专利库为肿瘤领域为主的语料，眼科覆盖稀疏，非穷尽）</div>')
     if not pats:
         parts.append('<div class="empty">'
                      + esc(t.get("patent_note") or
@@ -1575,12 +1593,18 @@ def main():
             grefs = gbook.items
             _log(f"  跨主题总结：引用 {len(gused)} / 来源 {len(grefs)}")
 
+    patent_library = {} if getattr(args, "no_patents", False) else patent_library_stats()
+    if patent_library:
+        _log(f"  离线专利库全库：{patent_library.get('total', 0)} 件")
+
     n_trials = sum(len(t["trials"]) for t in topics)
     n_recruiting = sum(1 for t in topics for tr in t["trials"] if tr["status"] == "RECRUITING")
     n_papers = sum(len(t["papers"]) for t in topics)
     n_targets = sum(len(t["targets"]) for t in topics)
     n_news = sum(len(t["news"]) for t in topics)
-    n_patents = sum(len(t.get("patents") or []) for t in topics)
+    # 同一公开号可能同时命中多个主题 → KPI 按公开号去重计数（主题卡内各自保留，条目数略多于件数）
+    n_patents = len({pa.get("pid") for t in topics for pa in (t.get("patents") or [])
+                     if pa.get("pid")})
     n_refs = sum(len(t["refs"]) for t in topics)
     evidence = n_trials + n_papers + n_targets + n_patents
     kpis = {"evidence": evidence, "cards": [
@@ -1625,6 +1649,7 @@ AI 生成内容仅供参考，请以原始来源为准 · 点击主题标题折�
                "params": {"days": args.days, "depth": cfg.get("search_depth"),
                           "synth": bool(args.synth)},
                "kpis": kpis, "charts": charts, "topics": topics,
+               "patent_library": patent_library,
                "global": {"synth": gsynth, "used": gused, "refs": grefs}}
     json_path = out_dir / "data.json"
     json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -51,10 +51,11 @@ TOPICS = [
             "干眼症 眼药水 新药",
         ],
         "patent_queries": ["dry eye", "dry eye AND treatment", "dry eye AND ophthalmic",
-                           "keratoconjunctivitis sicca", "meibomian", "ocular surface"],
-        "patent_must": ["dry eye", "keratoconjunctivitis sicca", "tear film", "meibomian",
-                        "ocular surface", "diquafosol", "rebamipide", "lifitegrast",
-                        "perfluorohexyloctane"],
+                           "keratoconjunctivitis sicca", "meibomian", "ocular surface",
+                           "blepharitis", "dry-eye", "tear film"],
+        "patent_must": ["dry eye", "dry-eye", "keratoconjunctivitis sicca", "tear film",
+                        "meibomian", "ocular surface", "diquafosol", "rebamipide",
+                        "lifitegrast", "perfluorohexyloctane", "blepharitis"],
         "patent_boost": ["cyclosporine", "tacrolimus", "inflammation", "secretagogue",
                          "tear substitute"],
         "news_days": 120,
@@ -128,8 +129,8 @@ PATENT_API_BASE = os.environ.get("PATENT_API_BASE",
 PATENT_PORTAL = os.environ.get("PATENT_PORTAL",
                                "https://adc.chrisapp.xyz:50004/patent/")
 PATENT_KIND = "专利数据库"
-PATENT_MAX_PER_TOPIC = 5        # 每个主题最多展示的专利件数
-PATENT_SEARCH_LIMIT = 60        # 每条检索式取回的最大命中数
+PATENT_MAX_PER_TOPIC = 30       # 每个主题最多展示的专利件数（只靠相关度门槛控噪，不再人为截断）
+PATENT_SEARCH_LIMIT = 500       # 每条检索式取回的最大命中数（接口上限 500）
 PATENT_MIN_SCORE = 3            # 相关度门槛：至少 1 个主题词出现在摘要，或 1 个主题词出现在标题
 
 
