@@ -308,7 +308,8 @@ def _agg(payload: Dict[str, Any]) -> Dict[str, Any]:
             "n_papers": sum(len(t.get("papers") or []) for t in topics),
             "n_refs": sum(len(t.get("refs") or []) for t in topics),
             "n_news": sum(len(t.get("news") or []) for t in topics),
-            "n_patents": len(_patents_unique(topics))}
+            "n_patents": len(_patents_unique(topics)),
+            "n_related": len(_related_patents_unique(topics))}
 
 
 def _picture_fit(slide, name: str, left, top, box_w, box_h,
@@ -385,6 +386,11 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
     if flt_desc:
         _text(s, MARGIN, Inches(3.10), CONTENT_W, Inches(0.3),
               "筛选条件： " + _clean(flt_desc, 96), 10.5, False, C_AMBER)
+    elif agg.get("n_related"):
+        _text(s, MARGIN, Inches(3.08), CONTENT_W, Inches(0.28),
+              f"另有相关（扩展）· 权利要求提及 {agg['n_related']} 件：标题/摘要未出现病种词、仅在权利要求提及，"
+              "属弱相关线索（可能为多适应症清单噪声），未计入上方专利数与来源索引。",
+              9.5, False, C_MUTED)
 
     if flt_desc:
         # 筛选态：逐主题列出命中条目（确定性内容，保证随筛选变化）
@@ -399,8 +405,10 @@ def _slide_overview(prs, payload, agg, page, flt_desc: str = "",
             nk = len(t.get("key_trials") or [])
             if not (nt or np_ or nn or npa or nk):
                 continue
+            nrp = len(t.get("related_patents") or [])
             lines.append(_clean(f'{t.get("title")}：试验 {nt} 条 · 文献 {np_} 篇 · '
-                                f'专利 {npa} 件 · 新闻 {nn} 条 · 关键试验 {nk} 行', 120))
+                                f'专利 {npa} 件' + (f'（另有相关扩展 {nrp} 件）' if nrp else '') +
+                                f' · 新闻 {nn} 条 · 关键试验 {nk} 行', 140))
             for tr in (t.get("trials") or [])[:2]:
                 lines.append(_clean(f'　· {tr.get("nct") or ""} {tr.get("title")}', 104))
             for pp in (t.get("papers") or [])[:2]:
@@ -437,7 +445,9 @@ def _slide_method(prs, payload, agg, page):
         "证据层：PubTator 3（文献+实体标注）、ClinicalTrials.gov（注册试验）、"
         "Open Targets（靶点-疾病-药物，含临床阶段）；",
         "补充层：离线专利数据库（已抓取的专利语料）与 Tavily / Google News 新闻检索；"
-        "专利仅保留标题/摘要明确指向主题的条目，非穷尽，不计入主证据强度；",
+        "专利仅保留标题/摘要明确指向主题的条目，非穷尽，不计入主证据强度；"
+        "另有「相关（扩展）」层：标题/摘要未出现病种词、仅在权利要求提及主题词，"
+        "弱相关、可能为多适应症清单噪声，不计入专利数也不进来源索引；",
         "溯源规则：每条证据分配 [n] 编号并可点击跳转原文；AI 结论强制内联引用，"
         "越界编号自动剔除；",
         "关键试验表（如有）：从公开报道逐篇抽取 HR/95%CI/样本量，缺失写「—」，不推断；",
@@ -675,6 +685,83 @@ def _slide_patents(prs, topics, page, max_rows=9):
     return len(chunks)
 
 
+def _related_patents_unique(topics):
+    """相关（扩展）层按公开号去重；剔除已在核心专利层出现的公开号。"""
+    core = {pa.get("pid") for t in topics for pa in (t.get("patents") or []) if pa.get("pid")}
+    seen, out = set(), []
+    for t in topics:
+        for pa in (t.get("related_patents") or []):
+            pid = pa.get("pid") or id(pa)
+            if pid in seen or pid in core:
+                continue
+            seen.add(pid)
+            out.append((t.get("title") or "", pa))
+    return out
+
+
+def _slide_patents_related(prs, topics, page, max_rows=10, max_slides=3):
+    """相关（扩展）层：仅权利要求提及主题词、标题/摘要未出现病种词的弱相关专利（离线语料库，非穷尽）。
+
+    弱相关层条目多（可达 170+ 件），PPT 里只列按提及次数排序的前 max_slides 页，完整清单见互动看板。
+    """
+    rows = _related_patents_unique(topics)
+    if not rows:
+        return 0
+    rows.sort(key=lambda r: (-int(r[1].get("mention_count") or 0),
+                             -int(r[1].get("num_claims") or 0), r[1].get("pid") or ""))
+    total_n = len(rows)
+    shown = rows[:max_slides * max_rows]
+    chunks = [shown[i:i + max_rows] for i in range(0, len(shown), max_rows)]
+    heads = ["主题", "公开号", "标题", "申请人", "优先权日", "法律状态", "权利要求", "提及"]
+    widths = [Inches(1.10), Inches(1.42), Inches(3.86), Inches(1.95),
+              Inches(0.86), Inches(0.86), Inches(0.72), Inches(0.55)]
+    for ci, chunk in enumerate(chunks):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        _bg(s, C_NAVY)
+        _header(s, "Patents · related (weak)",
+                "专利 · 相关（扩展）· 权利要求提及（弱相关）" if ci == 0
+                else f"专利 · 相关（扩展）（续 {ci + 1}）", page=page)
+        tbl_h = Inches(0.38) * (len(chunk) + 1)
+        shape = s.shapes.add_table(len(chunk) + 1, len(heads), MARGIN, Inches(1.62),
+                                   sum(widths, Emu(0)), tbl_h)
+        tbl = shape.table
+        for i, w in enumerate(widths):
+            tbl.columns[i].width = w
+        for c, h in enumerate(heads):
+            cell = tbl.cell(0, c)
+            cell.text = ""
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = RGBColor(0x1B, 0x3A, 0x55)
+            p = cell.text_frame.paragraphs[0]
+            r = p.add_run()
+            r.text = h
+            _font(r, 9.5, True, C_WHITE)
+        for ri, (tname, pa) in enumerate(chunk, start=1):
+            vals = [_clean(tname, 9), _clean(pa.get("pid"), 15),
+                    _clean(pa.get("title"), 48), _clean(pa.get("assignee"), 24),
+                    _clean(pa.get("priority_date") or "未标注", 9),
+                    _clean(pa.get("legal_status_cn") or pa.get("legal_status") or "未知", 9),
+                    str(pa.get("num_claims") or "—"),
+                    str(pa.get("mention_count") or "—")]
+            for c, v in enumerate(vals):
+                cell = tbl.cell(ri, c)
+                cell.text = ""
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = C_NAVY2 if ri % 2 else RGBColor(0x10, 0x27, 0x3D)
+                cell.margin_left = cell.margin_right = Inches(0.04)
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                p = cell.text_frame.paragraphs[0]
+                r = p.add_run()
+                r.text = v
+                _font(r, 8.0, False, C_WHITE)
+        _footer(s, f"相关（扩展）共 {total_n} 件，按提及次数列前 {len(shown)} 件（本页 {len(chunk)} 件），"
+                   "完整清单见互动看板 · 弱相关扩展层，不计入核心专利与来源索引："
+                   "标题/摘要未出现病种词，仅权利要求提及主题词 · 「提及」=主题词在 claims 中出现次数之和"
+                   " · 可能为多适应症清单噪声 · 法律状态为库内字段，不等同于授权结论，也不构成自由实施（FTO）判断")
+        page += 1
+    return len(chunks)
+
+
 def _slide_sources(prs, topics, page, max_rows=26):
     s = prs.slides.add_slide(prs.slide_layouts[6])
     _bg(s, C_NAVY)
@@ -702,7 +789,8 @@ def _slide_closing(prs, agg):
           "小结", 40, True, C_WHITE)
     pts = [
         f"本轮共汇集 {agg['n_topics']} 个主题、{agg['n_trials']} 项试验、"
-        f"{agg['n_papers']} 篇文献、{agg['n_patents']} 件专利与 {agg['n_refs']} 条来源索引；",
+        f"{agg['n_papers']} 篇文献、{agg['n_patents']} 件专利与 {agg['n_refs']} 条来源索引"
+        + (f"（另有相关扩展 {agg['n_related']} 件，弱相关，未计入）" if agg.get("n_related") else "") + "；",
         "全部结论附编号引用，可逐条回溯到 PMID / NCT / 靶点 / 专利公开页；",
         "关键试验数据由 AI 从公开报道抽取，正式引用前请核对原始摘要；",
         "数据每日 08:00 自动更新，互动看板支持筛选与检索。",
@@ -743,6 +831,7 @@ def build_pptx(payload: Dict[str, Any], flt_desc: str = "",
         _slide_topic(prs, t, page, filtered=bool(flt_desc)); page += 1
 
     page += _slide_patents(prs, payload.get("topics") or [], page)
+    page += _slide_patents_related(prs, payload.get("topics") or [], page)
     _slide_sources(prs, payload.get("topics") or [], page); page += 1
     _slide_closing(prs, agg)
 

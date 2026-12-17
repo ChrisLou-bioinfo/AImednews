@@ -605,7 +605,7 @@ document.addEventListener('click',function(e){
     msg='已按 '+ym[0]+' 年 '+ym[1]+' 月筛选，下方为匹配详情';}
   else if(k==='patlist'){
     PAT_OPEN=!PAT_OPEN;
-    msg=PAT_OPEN?'已展开全部专利列表（'+allPatents().length+' 件）':'已收起专利列表';}
+    msg=PAT_OPEN?'已展开全部专利列表（核心 '+allPatents().length+' 件 · 相关扩展 '+allRelatedPatents().length+' 件）':'已收起专利列表';}
   else if(k==='src'){
     var nm={trial:'ClinicalTrials 试验',paper:'PubTator 文献',
       target:'OpenTargets 靶点',patent:'专利数据库',news:'新闻补充'}[v]||v;
@@ -677,6 +677,7 @@ function prepare(){
       synth:tp.synth||'',used:tp.used||[],invalid:tp.invalid||0,
       targets:tp.targets||[],trials:[],papers:[],news:[],
       patents:(tp.patents||[]).slice(),patent_stats:tp.patent_stats||null,
+      related_patents:(tp.related_patents||[]).slice(),
       patent_note:tp.patent_note||'',
       key_trials:tp.key_trials||[],anchor_ym:tp.anchor_ym||''};
     (tp.trials||[]).forEach(function(t){
@@ -710,6 +711,11 @@ function patentLibTotal(){
 function patentUniqueCount(){
   var seen={},n=0;
   (DATA.topics||[]).forEach(function(t){(t.patents||[]).forEach(function(p){if(p.pid&&!seen[p.pid]){seen[p.pid]=1;n++;}});});
+  return n;
+}
+function relatedUniqueCount(){
+  var seen={},n=0;
+  (DATA.topics||[]).forEach(function(t){(t.related_patents||[]).forEach(function(p){if(p.pid&&!seen[p.pid]){seen[p.pid]=1;n++;}});});
   return n;
 }
 /* ═══════════ 筛选 ═══════════ */
@@ -753,6 +759,11 @@ function patentOK(p){
   return F.srcs.has('patent')&&kwOK([p.pid,p.title,p.assignee,p.abstract,
     p.legal_status,p.legal_status_cn,(p.matched_terms||[]).join(' ')].join(' '));
 }
+/* 相关（扩展）层：仅权利要求提及病种词 → 弱相关线索；随「专利数据库」来源开关与关键词过滤 */
+function relatedPatentOK(p){
+  return F.srcs.has('patent')&&kwOK([p.pid,p.title,p.assignee,p.abstract,
+    p.legal_status,p.legal_status_cn,(p.matched_terms||[]).join(' ')].join(' '));
+}
 function anchorOK(P){
   if(!P.anchor_ym)return true;
   var ay=P.anchor_ym.slice(0,4),am=String(parseInt(P.anchor_ym.slice(5,7),10));
@@ -770,6 +781,7 @@ function view(){
       papers:P.papers.filter(paperOK),
       news:P.news.filter(newsOK),
       patents:P.patents.filter(patentOK),
+      relatedPatents:P.related_patents.filter(relatedPatentOK),
       showTargets:F.srcs.has('target')&&kwOK(P.targets.map(function(g){
         return g.symbol+(g.drugs||[]).map(function(d){return d.name;}).join('');}).join(' '))});
   });
@@ -791,10 +803,20 @@ function allPatents(){
     rows.push({p:p,tp:x.P});});});
   return rows;
 }
+function allRelatedPatents(){
+  var v=view(),rows=[],seen={},core={};
+  v.forEach(function(x){(x.patents||[]).forEach(function(p){if(p.pid)core[p.pid]=1;});});
+  v.forEach(function(x){(x.relatedPatents||[]).forEach(function(p){
+    if(p.pid&&(seen[p.pid]||core[p.pid]))return;
+    if(p.pid)seen[p.pid]=1;
+    rows.push({p:p,tp:x.P});});});
+  return rows;
+}
 function renderPatentPanel(){
   var d=$('patPanel'); if(!d)return;
   if(!PAT_OPEN){d.innerHTML='';return;}
   var rows=allPatents();
+  var relRows=allRelatedPatents();
   var h='<div id="patPanelCard"><div class="ph"><div class="pt">📜 全部专利'+
     '<span class="pn">'+rows.length+' 件</span></div>'+
     '<div class="pops"><button class="mini-btn" onclick="exportPPTX()">📊 导出PPTX</button>'+
@@ -817,6 +839,28 @@ function renderPatentPanel(){
         ' · 权利要求 '+esc(p.num_claims||'—')+' 项</div>'+
         (p.abstract?'<div class="pabs">'+esc(p.abstract.slice(0,260))+(p.abstract.length>260?'…':'')+'</div>':'')+
         '</div>';}).join('')+'</div>';
+  }
+  if(relRows.length){
+    var relTotal=relatedUniqueCount();
+    h+='<details class="refs" style="margin:0 20px 10px"><summary>📎 相关（扩展）· 权利要求提及 · '+relRows.length+
+      ' 件（弱相关，未计入核心专利 '+rows.length+' 件，不进 [n] 来源索引'+
+      (relTotal>relRows.length?'；四主题去重共 '+relTotal+' 件，当前筛选显示 '+relRows.length+' 件':'')+'）</summary>'+
+      '<div class="pnote">口径：标题与摘要都没出现主题病种词，只在权利要求（claims）里提到 → 弱相关线索；'+
+      '多适应症清单会带来噪声（一项权利要求列举十几个适应症也会命中）。「权利要求提及 N 次」为各主题词在 claims 中的出现次数之和；'+
+      '标题含眼科词或提及 ≥3 次标「高置信」仅作提示，法律状态为库内字段，不等同于授权结论，也不构成自由实施（FTO）判断。</div>'+
+      '<div class="plist">'+relRows.map(function(r){
+        var p=r.p,tp=r.tp;
+        var mch=(p.matched_terms||[]).slice(0,6).map(function(t){return'<span class="tag">'+esc(t)+'</span>';}).join('');
+        return'<div class="prow"><div class="pttl"><a href="'+esc(p.url)+'" target="_blank">'+esc(p.title)+'</a>'+
+          (p.strong?'<span class="tag st6">高置信</span>':'')+
+          '<span class="badge gray" data-act="goto:'+esc(tp.id)+'">↦ '+esc(tp.title.slice(0,14))+'</span></div>'+
+          '<div class="pmeta"><b>'+esc(p.pid)+'</b> · '+esc(p.assignee||'申请人未标注')+
+          ' · 优先权日 '+esc(p.priority_date||'未标注')+
+          ' · <span class="pstat">'+esc(p.legal_status_cn||p.legal_status||'未知')+'</span>'+
+          ' · 权利要求 '+esc(p.num_claims||'—')+' 项 · <b>权利要求提及 '+esc(p.mention_count||0)+' 次</b></div>'+
+          (p.abstract?'<div class="pabs">'+esc(p.abstract.slice(0,260))+(p.abstract.length>260?'…':'')+'</div>':'')+
+          (mch?'<div class="pmeta">提及词：'+mch+'</div>':'')+
+          '</div>';}).join('')+'</div></details>';
   }
   h+='</div>';
   d.innerHTML=h;
@@ -992,7 +1036,7 @@ function renderKpis(){
     ['🧪','临床试验（展示）',nT+'<small> / 匹配 '+(nMatch||'—')+'</small>','var(--grad)','当前筛选下实际展示的试验条数；「匹配」为 ClinicalTrials.gov 检索命中总数（每主题取最新 50 条展示）'],
     ['✅','招募中',nR+'<small> / 展示 '+nT+'</small>','#2f86e0','状态为 RECRUITING（招募中）的试验数量'],
     ['📄','文献',nP+'<small> 篇</small>','#5c7fa3','PubTator 3 检索、跨归档去重后的文献数（随筛选变化）'],
-    ['📜','专利',nPatU+'<small> 件</small>','#7a5cc4','离线专利库（全库 '+patentLibTotal().toLocaleString()+' 件）中按眼科主题筛出的相关专利，按公开号去重后 '+nPatU+' 件（四主题条目 '+nPat+' 条，跨主题重复只计一次；补充层，非穷尽）· 点击查看全部专利列表','patlist'],
+    ['📜','专利',nPatU+'<small> 件</small>','#7a5cc4','离线专利库（全库 '+patentLibTotal().toLocaleString()+' 件）中按眼科主题筛出的相关专利，按公开号去重后 '+nPatU+' 件（四主题条目 '+nPat+' 条，跨主题重复只计一次；补充层，非穷尽）。另有「相关（扩展）」层 '+relatedUniqueCount()+' 件：标题/摘要未出现病种词、仅在权利要求里提及（弱相关，可能为多适应症清单噪声），不计入本数字与来源索引 · 点击查看全部专利列表','patlist'],
     ['📰','新闻补充',nN+'<small> 条</small>','#8d9db5','新闻补充条数（Tavily / Google News RSS，非证据源）'],
     ['📚','来源索引',nSrc+'<small> 条</small>','#3b8ae8','各主题底部「来源索引」可溯源引用的条数'],
     ['🗂','主题',v.length+'<small> / '+PREP.topics.length+'</small>','#2464b8','左侧面板勾选启用的主题数'],
@@ -1323,6 +1367,24 @@ function renderTopic(x){
         (mch?'<div class="s">命中词：'+mch+'</div>':'')+
         '</div>';}).join('')+'</div>';
   }
+  var relp=x.relatedPatents||[];
+  if(relp.length){
+    h+='<details class="refs" style="margin-top:10px"><summary>📎 相关（扩展）· 权利要求提及 · '+relp.length+
+      ' 件（弱相关，未计入核心专利 '+pats.length+' 件，不进 [n] 来源索引）</summary>'+
+      '<div class="hint" style="margin:8px 0">口径：标题与摘要都没出现主题病种词，只在权利要求（claims）里提到 → 弱相关线索；'+
+      '多适应症清单会带来噪声（一项权利要求列举十几个适应症也会命中）。「权利要求提及 N 次」为各主题词在 claims 中的出现次数之和；'+
+      '标题含眼科词或提及 ≥3 次标「高置信」仅作提示，不代表授权或自由实施（FTO）结论。本层不进 [n] 来源索引，AI 解读不会引用。</div>'+
+      '<div class="patents">'+relp.map(function(pa){
+        var mch=(pa.matched_terms||[]).slice(0,6).map(function(t){return'<span class="tag">'+esc(t)+'</span>';}).join('');
+        return'<div class="item patent"><div class="t"><a href="'+esc(pa.url)+'" target="_blank">'+esc(pa.title)+'</a>'+
+          '<span class="src">专利·扩展</span>'+(pa.strong?'<span class="tag st6">高置信</span>':'')+'</div>'+
+          '<div class="s"><b>'+esc(pa.pid)+'</b> · '+esc(pa.assignee||'申请人未标注')+' · 优先权日 '+esc(pa.priority_date||'未标注')+
+            ' · <span class="pstat">'+esc(pa.legal_status_cn||pa.legal_status||'未知')+'</span>'+
+            ' · 权利要求 '+esc(pa.num_claims||'—')+' 项 · <b>权利要求提及 '+esc(pa.mention_count||0)+' 次</b></div>'+
+          (pa.abstract?'<div class="s abs">'+esc(pa.abstract.slice(0,300))+(pa.abstract.length>300?'…':'')+'</div>':'')+
+          (mch?'<div class="s">提及词：'+mch+'</div>':'')+
+          '</div>';}).join('')+'</div></details>';
+  }
   h+='<div class="hint" style="margin-top:6px">数据来源：<a href="https://adc.chrisapp.xyz:50004/patent/" target="_blank">离线专利数据库</a> · 按标题/摘要相关度过滤 · '+
     '法律状态为库内字段（审查中 / 有效 / 终止 / 放弃…），不等同于授权结论，也不构成自由实施（FTO）判断 · 专利不随时间筛选变化</div></div>';
   if((P.refs||[]).length){
@@ -1338,7 +1400,7 @@ function renderTopics(){
   /* 有内容筛选（状态/分期/治疗/药物/申办方/时间/关键词）时，隐藏零命中的主题卡 */
   if(activeFilterDesc().length)
     v=v.filter(function(x){return x.trials.length||x.papers.length||x.news.length||x.patents.length||
-      (x.showTargets&&(x.P.targets||[]).length);});
+      (x.relatedPatents||[]).length||(x.showTargets&&(x.P.targets||[]).length);});
   $('topics').innerHTML=v.length?v.map(renderTopic).join(''):
     '<div class="empty" style="font-size:13px;padding:10px 4px">当前筛选无命中主题 —— 试试放宽条件或点「重置全部筛选」</div>';
 }
@@ -1827,8 +1889,8 @@ function assembleDeck(S,css,runtimeJs,stamp){
 function exportPPTX(){
   /* 所见即所得：用看板当前视图 view() 计算命中条目，精确传给导出端 */
   var vv=(typeof view==='function')?view():[];
-  var sel={trials:{},papers:{},news:{},targets:{},patents:{}};
-  var nT=0,nP=0,nN=0,nPat=0;
+  var sel={trials:{},papers:{},news:{},targets:{},patents:{},related_patents:{}};
+  var nT=0,nP=0,nN=0,nPat=0,nRel=0;
   vv.forEach(function(x){
     var pid=x.P.id;
     sel.trials[pid]=x.trials.map(function(t){return t.nct||t.title||'';}).filter(Boolean);
@@ -1836,7 +1898,9 @@ function exportPPTX(){
     sel.news[pid]=x.news.map(function(n){return n.url||'';}).filter(Boolean);
     sel.targets[pid]=!!x.showTargets;
     sel.patents[pid]=(x.patents||[]).map(function(p){return p.pid||'';}).filter(Boolean);
+    sel.related_patents[pid]=(x.relatedPatents||[]).map(function(p){return p.pid||'';}).filter(Boolean);
     nT+=sel.trials[pid].length;nP+=sel.papers[pid].length;nN+=sel.news[pid].length;
+    nRel+=(x.relatedPatents||[]).length;
   });
   nPat=patUnique(vv);
   var includeConf=!!(document.getElementById('exportConf')&&document.getElementById('exportConf').checked);
@@ -1864,7 +1928,7 @@ function exportPPTX(){
   var d=new Date(),p2=function(x){return(x<10?'0':'')+x;};
   var name='AImednews-EyeDrop-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+
            '-'+p2(d.getHours())+p2(d.getMinutes())+'.pptx';
-  toast('正在生成 PPTX：命中 试验 '+nT+' 条 / 文献 '+nP+' 篇 / 专利 '+nPat+' 件 / 新闻 '+nN+' 条'+
+  toast('正在生成 PPTX：命中 试验 '+nT+' 条 / 文献 '+nP+' 篇 / 专利 '+nPat+' 件 / 相关扩展 '+nRel+' 件 / 新闻 '+nN+' 条'+
         (desc.length?'（'+desc.join('·')+'）':'')+'…');
   fetch('/api/pptx',{method:'POST',headers:{'Content-Type':'application/json'},
                      body:JSON.stringify(body)})
@@ -1877,7 +1941,7 @@ function exportPPTX(){
       a.href=URL.createObjectURL(blob);a.download=name;
       document.body.appendChild(a);a.click();
       setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},5000);
-      toast('PPTX 已生成并下载：'+name+'（试验 '+nT+' / 文献 '+nP+' / 新闻 '+nN+'）');
+      toast('PPTX 已生成并下载：'+name+'（试验 '+nT+' / 文献 '+nP+' / 新闻 '+nN+' / 相关扩展 '+nRel+'）');
     })
     .catch(function(e){toast('导出失败：'+e.message);});
 }

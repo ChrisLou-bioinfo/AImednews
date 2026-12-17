@@ -750,6 +750,12 @@ def filter_payload(data, flt):
             if "patents" in sel:
                 tt["patents"] = [pa for pa in (t.get("patents") or [])
                                  if allow(sel.get("patents") or {}, tid, pa.get("pid"))]
+            if "related_patents" in sel:
+                tt["related_patents"] = [pa for pa in (t.get("related_patents") or [])
+                                         if allow(sel.get("related_patents") or {}, tid,
+                                                  pa.get("pid"))]
+            else:
+                tt["related_patents"] = []
             if not (sel.get("targets") or {}).get(tid):
                 tt["targets"] = []
             # 时间筛选生效时，若该主题无任何时间命中项，靶点也不再保留（避免空主题占页）
@@ -837,6 +843,10 @@ def filter_payload(data, flt):
         tt["patents"] = [pa for pa in (t.get("patents") or [])
                          if kw_ok(pa.get("title"), pa.get("pid"), pa.get("assignee"),
                                   pa.get("abstract"))]
+        tt["related_patents"] = [pa for pa in (t.get("related_patents") or [])
+                                 if kw_ok(pa.get("title"), pa.get("pid"), pa.get("assignee"),
+                                          pa.get("abstract"),
+                                          " ".join(pa.get("matched_terms") or []))]
         out_topics.append(tt)
     if not out_topics and not include_conf:
         return filter_payload(data, {**flt, "include_conferences": True})
@@ -866,8 +876,11 @@ def describe_filter(flt, filtered):
     n_tr = sum(len(t.get("trials") or []) for t in (filtered.get("topics") or []))
     n_pp = sum(len(t.get("papers") or []) for t in (filtered.get("topics") or []))
     n_pa = sum(len(t.get("patents") or []) for t in (filtered.get("topics") or []))
+    n_rp = sum(len(t.get("related_patents") or []) for t in (filtered.get("topics") or []))
     return (" · ".join(parts) +
-            f"　（命中：试验 {n_tr} 条 / 文献 {n_pp} 篇 / 专利 {n_pa} 件；本 PPT 仅含命中内容）")
+            f"　（命中：试验 {n_tr} 条 / 文献 {n_pp} 篇 / 专利 {n_pa} 件"
+            + (f" / 相关扩展 {n_rp} 件（弱相关）" if n_rp else "")
+            + "；本 PPT 仅含命中内容）")
 
 
 # ═══════════════════════ 数据中心（缓存 + 合并） ═══════════════════════

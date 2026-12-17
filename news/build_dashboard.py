@@ -469,6 +469,15 @@ PATENT_TITLE_EXCLUDE = re.compile(
     r"sensor|spectacle\w*|contact lens|diagnos\w*|diagnostic|marker|markers|kit|kits)\b", re.I)
 
 
+# 相关（扩展）层：标题/摘要都没出现病种词、但权利要求里提到的专利（弱相关，可能只是泛适应症清单）。
+# EYE 只用于打「高置信」标记（标题里是否带眼科词），不作为纳入门槛；introacular 是库里的拼写错误。
+PATENT_EYE_RE = re.compile(
+    r"(?i)(ophthalm|ocular|\beye\b|\beyes\b|intraocular|introacular|cornea|retina|cataract|"
+    r"glaucoma|myopi|presbyop|dry eye|tear film|meibomian|blepharitis|conjunctiv|keratitis|"
+    r"uveitis|macular|lacrimal|trabecular)")
+PATENT_RELATED_MIN_MENTIONS = int(os.environ.get("PATENT_RELATED_MIN_MENTIONS", "1"))
+
+
 def patent_legal_cn(s):
     return PATENT_LEGAL_CN.get(str(s or "").strip(), str(s or "").strip() or "未知")
 
@@ -498,15 +507,21 @@ def patent_library_stats():
 
 
 def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
-    """检索离线专利库并做相关性过滤，返回 (patents, stats)。
+    """检索离线专利库，返回 (patents, related_patents, stats)。
 
-    - /search 是全文检索（FTS 命中权利要求/说明书正文），噪声大 → 用 must/boost 词打分；
-    - 只保留「标题或摘要明确出现主题病种词」的专利（must 命中），宁缺毋滥；
-    - 同标题（同族）去重；按得分 → 优先权日 → 权利要求数排序；
-    - 网络失败返回空列表并记日志，不阻断构建。
+    核心层（patents，带 [n] 引用、计入证据/来源索引）：
+      - /search 是全文检索（FTS 命中权利要求/说明书正文），噪声大 → 用 must/boost 词打分；
+      - 只保留「标题或摘要明确出现主题病种词」的专利（must 命中），宁缺毋滥；
+      - 同标题（同族）去重；按得分 → 优先权日 → 权利要求数排序；登记 SourceBook。
+
+    相关（扩展）层（related_patents，弱相关，不登记 SourceBook、无 [n] 引用、不计入 KPI）：
+      - 标题/摘要都没出现主题病种词，但权利要求（claims）正文里提到了主题词；
+      - 按权利要求里的提及次数降序，标出提及词与次数；标题带眼科词或提及 ≥3 次 → strong=True（高置信标记，仅作提示）；
+      - 多适应症清单噪声明显（一项权利要求列举十几个适应症也会命中），只供扩展线索，不作证据。
     """
     stats = {"candidates": 0, "scored": 0, "kept": 0, "queries": len(queries or []),
-             "error": ""}
+             "error": "", "related_candidates": 0, "related_scanned": 0,
+             "related_kept": 0}
     max_keep = int(max_keep if max_keep is not None
                    else getattr(config, "PATENT_MAX_PER_TOPIC", 5))
     limit = int(limit or getattr(config, "PATENT_SEARCH_LIMIT", 60))
@@ -522,10 +537,10 @@ def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
     except Exception as e:  # noqa: BLE001
         stats["error"] = str(e)[:200]
         _log(f"      patents warn: 检索失败 {stats['error']}")
-        return [], stats
+        return [], [], stats
     stats["candidates"] = len(cand)
     if not cand:
-        return [], stats
+        return [], [], stats
 
     def _detail(pid):
         try:
@@ -537,7 +552,7 @@ def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
     with ThreadPoolExecutor(max_workers=6) as ex:
         dets = dict(ex.map(_detail, list(cand.keys())))
 
-    rows = []
+    rows, rel_cand = [], []
     for pid, h in cand.items():
         d = dets.get(pid) or {}
         title = d.get("title") or h.get("title") or ""
@@ -548,6 +563,8 @@ def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
         mh_t = [x for x in must if x.lower() in tl]
         mh_a = [x for x in must if x.lower() in al]
         if not (mh_t or mh_a):
+            # 标题/摘要都没出现主题词 → 进相关（扩展）层候选（还要看权利要求里有没有提）
+            rel_cand.append((pid, h, d, title, abstract))
             continue
         bt = [x for x in boost if x.lower() in tl]
         ba = [x for x in boost if x.lower() in al]
@@ -591,7 +608,68 @@ def collect_patents(queries, must, boost, book, max_keep=None, limit=None):
             "score": score, "ref": ref,
         })
     stats["kept"] = len(out)
-    return out, stats
+
+    # ── 相关（扩展）层：只抓「标题/摘要无主题词」的候选的权利要求 ──
+    related = []
+    stats["related_candidates"] = len(rel_cand)
+    if rel_cand:
+        def _claims(pid):
+            try:
+                d = _patent_api_get("/detail", {"pid": pid, "section": "claims",
+                                                "chars": 20000})
+                return pid, (d or {})
+            except Exception:  # noqa: BLE001
+                return pid, {}
+
+        try:
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                cl = dict(ex.map(_claims, [x[0] for x in rel_cand]))
+        except Exception as e:  # noqa: BLE001
+            cl = {}
+            _log(f"      patents warn: 权利要求抓取失败 {str(e)[:120]}")
+        rel_rows = []
+        for pid, h, d, title, abstract in rel_cand:
+            cd = cl.get(pid) or {}
+            text = cd.get("text") or ""
+            if not text:
+                continue
+            tl = text.lower()
+            terms = [x for x in must if x.lower() in tl]
+            if not terms:
+                continue
+            n = sum(tl.count(x.lower()) for x in terms)
+            if n < PATENT_RELATED_MIN_MENTIONS:
+                continue
+            rel_rows.append((n, pid, h, d, title, abstract, sorted(set(terms))))
+        stats["related_scanned"] = sum(1 for v in cl.values() if (v or {}).get("text"))
+        rel_rows.sort(key=lambda r: (-r[0], -int(str(r[3].get("priority_date") or "0").replace("-", "") or 0),
+                                     -int(r[3].get("num_claims") or 0), r[1]))
+        seen_rel = set(seen)  # 核心层已收的同标题（同族）不再进相关层
+        for n, pid, h, d, title, abstract, terms in rel_rows:
+            key = _norm_title(title)
+            if key in seen_rel:
+                continue
+            seen_rel.add(key)
+            assignee = (d.get("assignee") or h.get("assignee") or "").strip() or "申请人未标注"
+            assignee = re.sub(r"\s{2,}", "；", assignee)
+            pdate = d.get("priority_date") or h.get("date") or ""
+            status = d.get("legal_status") or h.get("status") or ""
+            nclaims = d.get("num_claims") or h.get("nclaims") or ""
+            url = d.get("url") or f"https://patents.google.com/patent/{pid}/en"
+            related.append({
+                "pid": pid, "title": title, "assignee": assignee,
+                "priority_date": pdate, "legal_status": status,
+                "legal_status_cn": patent_legal_cn(status),
+                "num_claims": nclaims, "url": url,
+                "abstract": abstract[:700],
+                "modality": d.get("modality") or "",
+                "matched_terms": terms[:6],
+                "mention_count": n, "matched_in": "claims",
+                "tier": "related",
+                "strong": bool(PATENT_EYE_RE.search(title)) or n >= 3,
+            })
+    stats["related_kept"] = len(related)
+    return out, related, stats
 
 
 _TAVILY_DEAD = False   # 一次失败后本次构建不再尝试 Tavily（额度用尽时避免反复重试）
@@ -1098,6 +1176,33 @@ def render_topic(t):
             f'权利要求 {esc(pa.get("num_claims") or "—")} 项</div>'
             f'<div class="s">{esc((pa.get("abstract") or "")[:260])}</div>'
             f'<div class="s">{mch}</div></div>')
+    rel = t.get("related_patents") or []
+    if rel:
+        parts.append(
+            '<details class="refs"><summary>📎 相关（扩展）· 权利要求提及 · '
+            f'{len(rel)} 件（弱相关，未计入核心专利与来源索引）</summary>'
+            '<div class="hint" style="margin:8px 0">口径：标题与摘要都没有出现主题病种词，'
+            '仅在权利要求（claims）正文里提到 → 属弱相关线索，可能是多适应症清单带来的噪声；'
+            '「权利要求提及 N 次」为各主题词在 claims 中的出现次数之和（同一专利在不同主题下分别列出）。'
+            '标题含眼科词或提及 ≥3 次标「高置信」仅作提示，不代表授权或自由实施（FTO）结论。'
+            '本层不进 [n] 来源索引，AI 解读不会引用。</div>'
+            '<div class="patents">')
+        for pa in rel:
+            mch = "".join(f'<span class="tag">{esc(x)}</span>'
+                          for x in (pa.get("matched_terms") or [])[:6])
+            strong = ('<span class="tag st6">高置信</span>'
+                      if pa.get("strong") else "")
+            parts.append(
+                f'<div class="item patent"><div class="t">'
+                f'<a href="{esc(pa["url"])}" target="_blank">{esc(pa["title"])}</a>'
+                f'<span class="src">专利·扩展</span>{strong}</div>'
+                f'<div class="s">{esc(pa["pid"])} · {esc(pa["assignee"])} · 优先权日 '
+                f'{esc(pa["priority_date"] or "未标注")} · {esc(pa["legal_status_cn"])} · '
+                f'权利要求 {esc(pa.get("num_claims") or "—")} 项 · '
+                f'<b>权利要求提及 {esc(pa.get("mention_count"))} 次</b></div>'
+                f'<div class="s">{esc((pa.get("abstract") or "")[:260])}</div>'
+                f'<div class="s">提及词：{mch}</div></div>')
+        parts.append("</div></details>")
     parts.append("</div>")
 
     # 新闻（补充）
@@ -1489,16 +1594,19 @@ def _process_topic(tp, args, key, cfg):
              f"（含HR {sum(1 for r in key_trials if r['hr'] is not None)}）")
 
     # ── 专利补充层（离线专利库；与新闻一样是补充证据，不改变主证据口径）──
-    patents, patent_stats = [], {"candidates": 0, "scored": 0, "kept": 0,
-                                 "queries": 0, "error": ""}
+    patents, related_patents = [], []
+    patent_stats = {"candidates": 0, "scored": 0, "kept": 0,
+                    "queries": 0, "error": "", "related_candidates": 0,
+                    "related_scanned": 0, "related_kept": 0}
     if (not getattr(args, "no_patents", False)
             and tp.get("patent_queries") and not tp.get("_conference")):
-        patents, patent_stats = collect_patents(
+        patents, related_patents, patent_stats = collect_patents(
             tp.get("patent_queries"), tp.get("patent_must") or [],
             tp.get("patent_boost") or [], book,
             max_keep=tp.get("patent_max") or cfg.get("max_patents"))
         _log(f"      专利 {len(patents)} 件（候选 {patent_stats['candidates']} → "
-             f"相关 {patent_stats['scored']}）"
+             f"相关 {patent_stats['scored']}） · 相关（扩展）{len(related_patents)} 件"
+             f"（权利要求提及，弱相关）"
              + (f" warn: {patent_stats['error']}" if patent_stats.get("error") else ""))
 
     synth, used, invalid = "", [], 0
@@ -1507,13 +1615,14 @@ def _process_topic(tp, args, key, cfg):
         raw = synthesize(book.block(), instruction)
         synth, used, invalid = validate_citations(raw, len(book.items))
     _log(f"      靶点{len(targets)} 试验{len(trials)} 文献{len(papers)} 新闻{len(news)} "
-         f"专利{len(patents)} 关键试验{len(key_trials)} 来源{len(book.items)} "
+         f"专利{len(patents)}(+扩展{len(related_patents)}) 关键试验{len(key_trials)} 来源{len(book.items)} "
          f"引用{len(used)}({'剔' + str(invalid) if invalid else 'OK'})")
 
     return {"id": tp["id"], "title": tp["title"], "subtitle": tp["subtitle"],
             "anchor_ym": tp.get("anchor_ym") or "",
             "targets": targets, "trials": trials, "papers": papers, "news": news,
             "patents": patents, "patent_stats": patent_stats,
+            "related_patents": related_patents,
             "patent_note": tp.get("patent_empty_hint") or "",
             "key_trials": key_trials,
             "refs": book.items, "synth": synth, "used": used, "invalid": invalid}
@@ -1594,6 +1703,24 @@ def main():
             _log(f"  跨主题总结：引用 {len(gused)} / 来源 {len(grefs)}")
 
     patent_library = {} if getattr(args, "no_patents", False) else patent_library_stats()
+    # 相关（扩展）层：跨主题统一剔除已在任一主题核心层出现的公开号（同一件不在两层重复出现）
+    _core_pids = {pa.get("pid") for t in topics for pa in (t.get("patents") or []) if pa.get("pid")}
+    for t in topics:
+        _rp = [pa for pa in (t.get("related_patents") or [])
+               if pa.get("pid") not in _core_pids]
+        if len(_rp) != len(t.get("related_patents") or []):
+            t["related_patents"] = _rp
+            if t.get("patent_stats"):
+                t["patent_stats"]["related_kept"] = len(_rp)
+    # 按公开号全局去重
+    _rel_pids = {pa.get("pid") for t in topics for pa in (t.get("related_patents") or []) if pa.get("pid")}
+    if patent_library or _rel_pids:
+        patent_library = dict(patent_library or {})
+        patent_library["related_unique"] = len(_rel_pids)
+        patent_library["related_total"] = len(_rel_pids - _core_pids)
+        patent_library["related_entries"] = sum(len(t.get("related_patents") or []) for t in topics)
+        _log(f"  相关（扩展）层：{patent_library['related_total']} 件（全局去重、剔除与核心重复）"
+             f" · 主题条目 {patent_library['related_entries']} 条")
     if patent_library:
         _log(f"  离线专利库全库：{patent_library.get('total', 0)} 件")
 
